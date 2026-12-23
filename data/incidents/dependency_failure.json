@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-DEPENDENCY-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T10:10:00Z",
+  "symptom": "A downstream job cannot retrieve data from its synthetic upstream.",
+  "pipeline": "shipment-report",
+  "status": "FAILED",
+  "evidence": [
+    {
+      "evidence_id": "EV-DEPENDENCY-001",
+      "type": "log",
+      "timestamp": "2026-12-23T10:10:08Z",
+      "content": "ERROR: upstream request timed out after 30 seconds",
+      "source": "shipment-report.log"
+    },
+    {
+      "evidence_id": "EV-DEPENDENCY-002",
+      "type": "metric",
+      "timestamp": "2026-12-23T10:10:10Z",
+      "content": {
+        "upstream_response_seconds": 30,
+        "downstream_retries": 3
+      },
+      "source": "synthetic-dependency-metrics"
+    }
+  ]
+}

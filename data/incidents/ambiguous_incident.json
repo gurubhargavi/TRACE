@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-AMBIGUOUS-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T10:40:00Z",
+  "symptom": "A report is slower than usual, but the available signals do not show why.",
+  "pipeline": "monthly-summary",
+  "status": "DEGRADED",
+  "evidence": [
+    {
+      "evidence_id": "EV-AMBIGUOUS-001",
+      "type": "metric",
+      "timestamp": "2026-12-23T10:40:00Z",
+      "content": {
+        "current_duration_seconds": 82,
+        "usual_duration_seconds": 45
+      },
+      "source": "synthetic-duration-metrics"
+    },
+    {
+      "evidence_id": "EV-AMBIGUOUS-002",
+      "type": "log",
+      "timestamp": "2026-12-23T10:40:01Z",
+      "content": "INFO: report job completed",
+      "source": "monthly-summary.log"
+    }
+  ]
+}

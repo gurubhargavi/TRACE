@@ -1,0 +1,28 @@
+{
+  "incident_id": "INC-HEALTHY-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T10:30:00Z",
+  "symptom": "Routine synthetic pipeline checks show no reported service issue.",
+  "pipeline": "healthy-reference",
+  "status": "HEALTHY",
+  "evidence": [
+    {
+      "evidence_id": "EV-HEALTHY-001",
+      "type": "metric",
+      "timestamp": "2026-12-23T10:30:00Z",
+      "content": {
+        "failed_runs": 0,
+        "records_processed": 1200,
+        "error_count": 0
+      },
+      "source": "synthetic-health-metrics"
+    },
+    {
+      "evidence_id": "EV-HEALTHY-002",
+      "type": "log",
+      "timestamp": "2026-12-23T10:30:01Z",
+      "content": "INFO: scheduled run completed successfully",
+      "source": "healthy-reference.log"
+    }
+  ]
+}

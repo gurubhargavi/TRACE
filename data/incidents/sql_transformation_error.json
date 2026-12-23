@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-SQL-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T09:20:00Z",
+  "symptom": "A warehouse transformation failed during query execution.",
+  "pipeline": "warehouse-orders",
+  "status": "FAILED",
+  "evidence": [
+    {
+      "evidence_id": "EV-SQL-001",
+      "type": "log",
+      "timestamp": "2026-12-23T09:20:06Z",
+      "content": "ERROR: SQL compilation failed near unexpected token FROM",
+      "source": "warehouse-orders.log"
+    },
+    {
+      "evidence_id": "EV-SQL-002",
+      "type": "configuration",
+      "timestamp": "2026-12-23T09:19:00Z",
+      "content": {
+        "query_revision": "synthetic-rev-14",
+        "changed_at": "2026-12-23T09:19:00Z"
+      },
+      "source": "synthetic-query-history"
+    }
+  ]
+}

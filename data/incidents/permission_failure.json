@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-PERM-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T09:40:00Z",
+  "symptom": "A read operation was denied by the synthetic source adapter.",
+  "pipeline": "customer-import",
+  "status": "FAILED",
+  "evidence": [
+    {
+      "evidence_id": "EV-PERM-001",
+      "type": "log",
+      "timestamp": "2026-12-23T09:40:05Z",
+      "content": "ERROR: read request denied with status 403",
+      "source": "customer-import.log"
+    },
+    {
+      "evidence_id": "EV-PERM-002",
+      "type": "configuration",
+      "timestamp": "2026-12-23T09:39:00Z",
+      "content": {
+        "requested_operation": "read",
+        "source_name": "synthetic-customer-source"
+      },
+      "source": "synthetic-access-record"
+    }
+  ]
+}

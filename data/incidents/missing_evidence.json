@@ -1,0 +1,9 @@
+{
+  "incident_id": "INC-MISSING-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T10:50:00Z",
+  "symptom": "A pipeline failure was reported, but no supporting evidence was attached.",
+  "pipeline": "unobserved-pipeline",
+  "status": "UNKNOWN",
+  "evidence": []
+}

@@ -1,0 +1,30 @@
+{
+  "incident_id": "INC-CONFIG-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T09:50:00Z",
+  "symptom": "Processing latency increased after a scheduled configuration update.",
+  "pipeline": "event-normalizer",
+  "status": "DEGRADED",
+  "evidence": [
+    {
+      "evidence_id": "EV-CONFIG-001",
+      "type": "configuration",
+      "timestamp": "2026-12-23T09:45:00Z",
+      "content": {
+        "previous_batch_size": 500,
+        "current_batch_size": 50
+      },
+      "source": "synthetic-config-history"
+    },
+    {
+      "evidence_id": "EV-CONFIG-002",
+      "type": "metric",
+      "timestamp": "2026-12-23T09:50:00Z",
+      "content": {
+        "previous_processing_seconds": 18,
+        "current_processing_seconds": 94
+      },
+      "source": "synthetic-pipeline-metrics"
+    }
+  ]
+}

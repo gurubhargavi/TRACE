@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-QUALITY-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T10:00:00Z",
+  "symptom": "A validation check observed unexpected null values.",
+  "pipeline": "inventory-ingest",
+  "status": "DEGRADED",
+  "evidence": [
+    {
+      "evidence_id": "EV-QUALITY-001",
+      "type": "metric",
+      "timestamp": "2026-12-23T10:00:04Z",
+      "content": {
+        "rows_checked": 800,
+        "null_location_ids": 42
+      },
+      "source": "synthetic-quality-metrics"
+    },
+    {
+      "evidence_id": "EV-QUALITY-002",
+      "type": "log",
+      "timestamp": "2026-12-23T10:00:05Z",
+      "content": "WARN: required field location_id is null in sampled rows",
+      "source": "inventory-ingest.log"
+    }
+  ]
+}

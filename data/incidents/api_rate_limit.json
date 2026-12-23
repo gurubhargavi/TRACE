@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-API-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T09:30:00Z",
+  "symptom": "The enrichment step is receiving repeated throttling responses.",
+  "pipeline": "catalog-enrichment",
+  "status": "DEGRADED",
+  "evidence": [
+    {
+      "evidence_id": "EV-API-001",
+      "type": "log",
+      "timestamp": "2026-12-23T09:30:12Z",
+      "content": "WARN: dependency returned HTTP 429",
+      "source": "catalog-enrichment.log"
+    },
+    {
+      "evidence_id": "EV-API-002",
+      "type": "metric",
+      "timestamp": "2026-12-23T09:30:15Z",
+      "content": {
+        "throttled_requests": 37,
+        "successful_requests": 12
+      },
+      "source": "synthetic-api-metrics"
+    }
+  ]
+}

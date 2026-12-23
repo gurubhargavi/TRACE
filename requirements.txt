@@ -1,1 +1,1 @@
-# Dependencies will be added in later stages when project features require them.
+pydantic>=2,<3

@@ -16,17 +16,19 @@ The planned system will:
 - Record human approval decisions without executing remediation.
 - Export structured JSON reports and provide a dashboard.
 
-These are project goals; capabilities will be implemented and verified in
-stages. This initial setup does not yet include application functionality.
+These are project goals; capabilities are being implemented and verified in
+stages. TRACE currently includes validated incident and evidence models plus a
+read-only loader for local synthetic JSON incident bundles.
 
 ## Technology stack
 
 - Python 3.13
 - Git
-- Pydantic for data validation (planned)
+- Pydantic v2 for incident and evidence validation
 - pytest for tests (planned)
 - Streamlit for the dashboard (planned)
 - Python standard library for basic local file and JSON handling
+- Python's built-in `unittest` for model and incident-loader tests
 
 Dependencies will be added only when needed in later implementation stages.
 
@@ -41,6 +43,7 @@ TRACE/
 │   ├── models/
 │   ├── security/
 │   ├── sources/
+│   │   └── incident_loader.py
 │   └── storage/
 ├── data/
 │   ├── incidents/
@@ -78,9 +81,28 @@ run:
 deactivate
 ```
 
-No application dependencies are needed for this setup stage. Later stages will
-update `requirements.txt` before adding the packages needed to run or test the
-implemented features.
+Install the current project dependency from the virtual environment:
+
+```powershell
+python -m pip install -r requirements.txt
+```
+
+Run the current tests with Python's built-in test runner:
+
+```powershell
+python -m unittest discover -s tests -v
+```
+
+`requirements.txt` will be updated as later stages add dependencies.
+
+To load one of the bundled synthetic incidents from the project directory:
+
+```powershell
+python -c "from backend.sources import load_incident; print(load_incident('schema_mismatch.json').incident_id)"
+```
+
+The loader only reads JSON files inside `data/incidents/`; it does not modify
+the files or execute any of their contents.
 
 ## Safety principles
 

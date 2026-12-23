@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-PIPELINE-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T09:10:00Z",
+  "symptom": "A scheduled batch did not complete.",
+  "pipeline": "daily-orders",
+  "status": "FAILED",
+  "evidence": [
+    {
+      "evidence_id": "EV-PIPELINE-001",
+      "type": "log",
+      "timestamp": "2026-12-23T09:10:02Z",
+      "content": "ERROR: task transform_orders exited with code 1",
+      "source": "daily-orders.log"
+    },
+    {
+      "evidence_id": "EV-PIPELINE-002",
+      "type": "metric",
+      "timestamp": "2026-12-23T09:10:03Z",
+      "content": {
+        "failed_runs": 1,
+        "records_processed": 0
+      },
+      "source": "synthetic-run-metrics"
+    }
+  ]
+}

@@ -1,0 +1,26 @@
+{
+  "incident_id": "INC-CODE-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T10:20:00Z",
+  "symptom": "The application worker returned an unexpected processing error.",
+  "pipeline": "notification-worker",
+  "status": "FAILED",
+  "evidence": [
+    {
+      "evidence_id": "EV-CODE-001",
+      "type": "log",
+      "timestamp": "2026-12-23T10:20:09Z",
+      "content": "ERROR: unexpected None value while formatting notification",
+      "source": "notification-worker.log"
+    },
+    {
+      "evidence_id": "EV-CODE-002",
+      "type": "configuration",
+      "timestamp": "2026-12-23T10:19:00Z",
+      "content": {
+        "application_build": "synthetic-build-22"
+      },
+      "source": "synthetic-build-record"
+    }
+  ]
+}

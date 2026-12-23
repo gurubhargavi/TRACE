@@ -18,7 +18,8 @@ The planned system will:
 
 These are project goals; capabilities are being implemented and verified in
 stages. TRACE currently includes validated incident and evidence models plus a
-read-only loader for local synthetic JSON incident bundles.
+read-only loader for local synthetic JSON incident bundles and an allowlisted
+read-only evidence-tool registry with in-memory auditing.
 
 ## Technology stack
 
@@ -28,7 +29,7 @@ read-only loader for local synthetic JSON incident bundles.
 - pytest for tests (planned)
 - Streamlit for the dashboard (planned)
 - Python standard library for basic local file and JSON handling
-- Python's built-in `unittest` for model and incident-loader tests
+- Python's built-in `unittest` for model, loader, and read-only tool tests
 
 Dependencies will be added only when needed in later implementation stages.
 
@@ -42,8 +43,21 @@ TRACE/
 │   ├── core/
 │   ├── models/
 │   ├── security/
+│   │   ├── audit.py
+│   │   ├── permissions.py
+│   │   └── redaction.py
 │   ├── sources/
 │   │   └── incident_loader.py
+│   ├── tools/
+│   │   ├── common.py
+│   │   ├── models.py
+│   │   ├── registry.py
+│   │   ├── logs.py
+│   │   ├── metrics.py
+│   │   ├── metadata.py
+│   │   ├── dependencies.py
+│   │   ├── config_history.py
+│   │   └── code_history.py
 │   └── storage/
 ├── data/
 │   ├── incidents/
@@ -103,6 +117,14 @@ python -c "from backend.sources import load_incident; print(load_incident('schem
 
 The loader only reads JSON files inside `data/incidents/`; it does not modify
 the files or execute any of their contents.
+
+The read-only registry provides `logs.search`, `metrics.inspect`,
+`metadata.compare`, `dependencies.inspect`, `config_history.compare`, and
+`code_history.inspect`. It validates bounded query arguments, returns
+evidence-ID references, redacts common credential patterns in excerpts, and
+records calls in an in-memory audit trail. See
+[`docs/EVIDENCE_TOOLS.md`](./docs/EVIDENCE_TOOLS.md) for the interface and
+limitations.
 
 ## Safety principles
 

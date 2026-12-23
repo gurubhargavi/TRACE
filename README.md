@@ -7,22 +7,24 @@ next steps. TRACE is not a self-healing system and does not apply fixes.
 
 ## Main capabilities
 
-The planned system will:
+Current and planned capabilities include:
 
-- Load and validate synthetic incident information.
-- Classify incidents and evaluate competing root-cause hypotheses.
-- Collect evidence from approved, read-only local sources.
-- Produce evidence-backed diagnoses and remediation recommendations.
-- Record human approval decisions without executing remediation.
-- Export structured JSON reports and provide a dashboard.
+- Loading and validating synthetic incident information.
+- Classifying incidents and evaluating competing root-cause hypotheses.
+- Collecting evidence from approved, read-only local sources.
+- Producing evidence-backed diagnoses and remediation recommendations.
+- Recording human approval decisions without executing remediation.
+- Running investigations from the command line and exporting JSON reports.
+- Providing a dashboard (planned for a later stage).
 
 These are project goals; capabilities are being implemented and verified in
 stages. TRACE currently includes validated incident and evidence models, a
 read-only loader for local synthetic JSON incident bundles, an allowlisted
 read-only evidence-tool registry with in-memory auditing, a deterministic
 classification and diagnosis engine, evidence-linked next-step proposals, and
-an in-memory recorder for human decisions. TRACE does not prove root cause,
-execute proposals, or perform remediation.
+an in-memory recorder for human decisions. Stage 7 adds the command-line
+workflow and structured JSON reports. TRACE does not prove root cause, execute
+proposals, or perform remediation.
 
 ## Technology stack
 
@@ -33,7 +35,7 @@ execute proposals, or perform remediation.
 - Streamlit for the dashboard (planned)
 - Python standard library for basic local file and JSON handling
 - Python's built-in `unittest` for models, loading, read-only tools,
-  investigation, recommendations, and approval tests
+  investigation, recommendations, approval, CLI, and report tests
 
 Dependencies will be added only when needed in later implementation stages.
 
@@ -42,6 +44,7 @@ Dependencies will be added only when needed in later implementation stages.
 ```text
 TRACE/
 ├── backend/
+│   ├── cli.py
 │   ├── agents/
 │   ├── api/
 │   ├── core/
@@ -52,6 +55,7 @@ TRACE/
 │   │   ├── engine.py
 │   │   ├── hypotheses.py
 │   │   ├── recommendations.py
+│   │   ├── reporting.py
 │   │   └── results.py
 │   ├── models/
 │   │   ├── __init__.py
@@ -59,6 +63,7 @@ TRACE/
 │   │   ├── evidence.py
 │   │   ├── incident.py
 │   │   ├── investigation.py
+│   │   ├── report.py
 │   │   └── recommendation.py
 │   ├── security/
 │   │   ├── audit.py
@@ -87,6 +92,7 @@ TRACE/
 │   ├── IMPLEMENTATION_PLAN.md
 │   ├── INVESTIGATION.md
 │   ├── MODELS_AND_VALIDATION.md
+│   ├── CLI_AND_REPORTS.md
 │   └── RECOMMENDATIONS_AND_APPROVAL.md
 ├── frontend/
 ├── outputs/
@@ -130,6 +136,29 @@ python -m unittest discover -s tests -v
 ```
 
 `requirements.txt` will be updated as later stages add dependencies.
+
+## Command-line investigation and JSON reports
+
+From the project directory, inspect a bundled synthetic incident. The report
+is written to standard output by default:
+
+```powershell
+python -m backend.cli investigate schema_mismatch.json
+```
+
+To save the JSON report, provide a new filename (not an arbitrary path). TRACE
+places it in `outputs/` and refuses to overwrite an existing file:
+
+```powershell
+python -m backend.cli investigate schema_mismatch.json --output schema-report.json
+```
+
+The CLI accepts incident bundle names contained in `data/incidents/`, runs the
+same bounded read-only investigation engine, and includes the validated
+investigation, Stage 6 recommendation plan, and any supplied approval records
+in a versioned JSON envelope. CLI runs do not prompt for or invent approval
+decisions. See [`docs/CLI_AND_REPORTS.md`](./docs/CLI_AND_REPORTS.md) for the
+report fields, redaction behavior, and error handling.
 
 To load one of the bundled synthetic incidents from the project directory:
 

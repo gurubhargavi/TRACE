@@ -10,6 +10,7 @@ from backend.models.investigation import (
     Hypothesis,
 )
 from backend.models.recommendation import Recommendation, RecommendationPlan
+from backend.models.report import InvestigationReport
 
 __all__ = [
     "ApprovalChoice",
@@ -20,6 +21,7 @@ __all__ = [
     "EvidenceSignal",
     "Hypothesis",
     "Incident",
+    "InvestigationReport",
     "Recommendation",
     "RecommendationPlan",
 ]

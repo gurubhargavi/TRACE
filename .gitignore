@@ -1,0 +1,18 @@
+.venv/
+__pycache__/
+*.pyc
+.env
+.env.*
+!.env.example
+
+# Generated reports are local-only; keep the directory itself in Git.
+outputs/*
+!outputs/.gitkeep
+
+# IDE and editor temporary files
+.vscode/
+.idea/
+*.swp
+*.swo
+*~
+*.tmp

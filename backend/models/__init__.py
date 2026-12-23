@@ -2,5 +2,18 @@
 
 from backend.models.evidence import EvidenceRecord
 from backend.models.incident import Incident
+from backend.models.investigation import (
+    ClassificationResult,
+    Diagnosis,
+    EvidenceSignal,
+    Hypothesis,
+)
 
-__all__ = ["EvidenceRecord", "Incident"]
+__all__ = [
+    "ClassificationResult",
+    "Diagnosis",
+    "EvidenceRecord",
+    "EvidenceSignal",
+    "Hypothesis",
+    "Incident",
+]

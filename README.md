@@ -17,9 +17,11 @@ The planned system will:
 - Export structured JSON reports and provide a dashboard.
 
 These are project goals; capabilities are being implemented and verified in
-stages. TRACE currently includes validated incident and evidence models plus a
-read-only loader for local synthetic JSON incident bundles and an allowlisted
-read-only evidence-tool registry with in-memory auditing.
+stages. TRACE currently includes validated incident and evidence models, a
+read-only loader for local synthetic JSON incident bundles, an allowlisted
+read-only evidence-tool registry with in-memory auditing, and a deterministic
+classification and diagnosis engine. The engine compares evidence-backed
+hypotheses but does not prove root cause or perform remediation.
 
 ## Technology stack
 
@@ -29,7 +31,8 @@ read-only evidence-tool registry with in-memory auditing.
 - pytest for tests (planned)
 - Streamlit for the dashboard (planned)
 - Python standard library for basic local file and JSON handling
-- Python's built-in `unittest` for model, loader, and read-only tool tests
+- Python's built-in `unittest` for models, loading, read-only tools, and
+  investigation tests
 
 Dependencies will be added only when needed in later implementation stages.
 
@@ -41,7 +44,17 @@ TRACE/
 │   ├── agents/
 │   ├── api/
 │   ├── core/
+│   │   ├── __init__.py
+│   │   ├── classification.py
+│   │   ├── diagnosis.py
+│   │   ├── engine.py
+│   │   ├── hypotheses.py
+│   │   └── results.py
 │   ├── models/
+│   │   ├── __init__.py
+│   │   ├── evidence.py
+│   │   ├── incident.py
+│   │   └── investigation.py
 │   ├── security/
 │   │   ├── audit.py
 │   │   ├── permissions.py
@@ -65,7 +78,10 @@ TRACE/
 │   ├── metadata/
 │   └── metrics/
 ├── docs/
-│   └── IMPLEMENTATION_PLAN.md
+│   ├── EVIDENCE_TOOLS.md
+│   ├── IMPLEMENTATION_PLAN.md
+│   ├── INVESTIGATION.md
+│   └── MODELS_AND_VALIDATION.md
 ├── frontend/
 ├── outputs/
 ├── tests/
@@ -124,6 +140,15 @@ The read-only registry provides `logs.search`, `metrics.inspect`,
 evidence-ID references, redacts common credential patterns in excerpts, and
 records calls in an in-memory audit trail. See
 [`docs/EVIDENCE_TOOLS.md`](./docs/EVIDENCE_TOOLS.md) for the interface and
+limitations.
+
+The Stage 5 investigation engine invokes those six tools, applies deterministic
+classification rules, compares possible explanations against the returned
+evidence, and reports uncertainty. It supports the known synthetic incident
+patterns and returns `unknown` or `ambiguous` when the evidence does not
+support a single conclusion. It caps investigations at 500 evidence records
+and does not assign arbitrary confidence scores. See
+[`docs/INVESTIGATION.md`](./docs/INVESTIGATION.md) for categories, usage, and
 limitations.
 
 ## Safety principles

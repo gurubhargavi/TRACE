@@ -4,8 +4,10 @@
 
 Stage 4 provides controlled inspection of evidence already present in a
 validated `Incident`. Tools do not search arbitrary paths or external systems.
-They do not classify incidents, diagnose root causes, recommend fixes, or
-perform remediation.
+The tools themselves do not classify incidents, diagnose root causes,
+recommend fixes, or perform remediation. Stage 5 composes their read-only
+results in the deterministic investigation engine described in
+[`INVESTIGATION.md`](./INVESTIGATION.md).
 
 ## Registry
 

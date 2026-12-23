@@ -19,20 +19,21 @@ The planned system will:
 These are project goals; capabilities are being implemented and verified in
 stages. TRACE currently includes validated incident and evidence models, a
 read-only loader for local synthetic JSON incident bundles, an allowlisted
-read-only evidence-tool registry with in-memory auditing, and a deterministic
-classification and diagnosis engine. The engine compares evidence-backed
-hypotheses but does not prove root cause or perform remediation.
+read-only evidence-tool registry with in-memory auditing, a deterministic
+classification and diagnosis engine, evidence-linked next-step proposals, and
+an in-memory recorder for human decisions. TRACE does not prove root cause,
+execute proposals, or perform remediation.
 
 ## Technology stack
 
 - Python 3.13
 - Git
-- Pydantic v2 for incident and evidence validation
+- Pydantic v2 for structured model validation
 - pytest for tests (planned)
 - Streamlit for the dashboard (planned)
 - Python standard library for basic local file and JSON handling
-- Python's built-in `unittest` for models, loading, read-only tools, and
-  investigation tests
+- Python's built-in `unittest` for models, loading, read-only tools,
+  investigation, recommendations, and approval tests
 
 Dependencies will be added only when needed in later implementation stages.
 
@@ -45,16 +46,20 @@ TRACE/
 │   ├── api/
 │   ├── core/
 │   │   ├── __init__.py
+│   │   ├── approval.py
 │   │   ├── classification.py
 │   │   ├── diagnosis.py
 │   │   ├── engine.py
 │   │   ├── hypotheses.py
+│   │   ├── recommendations.py
 │   │   └── results.py
 │   ├── models/
 │   │   ├── __init__.py
+│   │   ├── approval.py
 │   │   ├── evidence.py
 │   │   ├── incident.py
-│   │   └── investigation.py
+│   │   ├── investigation.py
+│   │   └── recommendation.py
 │   ├── security/
 │   │   ├── audit.py
 │   │   ├── permissions.py
@@ -81,7 +86,8 @@ TRACE/
 │   ├── EVIDENCE_TOOLS.md
 │   ├── IMPLEMENTATION_PLAN.md
 │   ├── INVESTIGATION.md
-│   └── MODELS_AND_VALIDATION.md
+│   ├── MODELS_AND_VALIDATION.md
+│   └── RECOMMENDATIONS_AND_APPROVAL.md
 ├── frontend/
 ├── outputs/
 ├── tests/
@@ -150,6 +156,16 @@ support a single conclusion. It caps investigations at 500 evidence records
 and does not assign arbitrary confidence scores. See
 [`docs/INVESTIGATION.md`](./docs/INVESTIGATION.md) for categories, usage, and
 limitations.
+
+Stage 6 builds deterministic next-step proposals from the validated Stage 5
+classification and diagnosis. Proposals cite only evidence returned by the
+read-only tools; unknown, ambiguous, conflicting, and healthy results are
+handled without inventing a root cause. `ApprovalRecorder` appends an
+`approved`, `rejected`, or `deferred` decision for an existing proposal. It
+only records the decision: it has no remediation or evidence-tool execution
+path. Decision records are in memory and are lost when the process exits.
+See [`docs/RECOMMENDATIONS_AND_APPROVAL.md`](./docs/RECOMMENDATIONS_AND_APPROVAL.md)
+for details and a usage example.
 
 ## Safety principles
 

@@ -1,0 +1,19 @@
+[
+  {"scenario_id":"known-schema","scenario_type":"genuine_incident","incident_file":"incidents/schema_mismatch.json"},
+  {"scenario_id":"known-pipeline","scenario_type":"genuine_incident","incident_file":"incidents/pipeline_execution_failure.json"},
+  {"scenario_id":"known-sql","scenario_type":"genuine_incident","incident_file":"incidents/sql_transformation_error.json"},
+  {"scenario_id":"known-rate-limit","scenario_type":"genuine_incident","incident_file":"incidents/api_rate_limit.json"},
+  {"scenario_id":"known-permission","scenario_type":"genuine_incident","incident_file":"incidents/permission_failure.json"},
+  {"scenario_id":"known-configuration","scenario_type":"genuine_incident","incident_file":"incidents/configuration_change.json"},
+  {"scenario_id":"known-quality","scenario_type":"genuine_incident","incident_file":"incidents/data_quality_issue.json"},
+  {"scenario_id":"known-dependency","scenario_type":"genuine_incident","incident_file":"incidents/dependency_failure.json"},
+  {"scenario_id":"known-application","scenario_type":"genuine_incident","incident_file":"incidents/application_code_defect.json"},
+  {"scenario_id":"known-healthy","scenario_type":"healthy","incident_file":"incidents/healthy_system.json"},
+  {"scenario_id":"known-ambiguous","scenario_type":"ambiguous","incident_file":"incidents/ambiguous_incident.json"},
+  {"scenario_id":"known-missing","scenario_type":"missing_evidence","incident_file":"incidents/missing_evidence.json"},
+  {"scenario_id":"known-contradictory","scenario_type":"contradictory_evidence","incident_file":"incidents/contradictory_evidence.json"},
+  {"scenario_id":"known-false-positive","scenario_type":"false_positive","incident_file":"incidents/malicious_log_content.json"},
+  {"scenario_id":"known-unseen","scenario_type":"unseen","incident_file":"incidents/unknown_incident.json"},
+  {"scenario_id":"known-monitoring-unavailable","scenario_type":"monitoring_source_failure","incident_file":"incidents/unknown_incident.json","monitoring_unavailable":true},
+  {"scenario_id":"known-tool-failure","scenario_type":"tool_failure","incident_file":"incidents/schema_mismatch.json","allowed_tools":[]}
+]

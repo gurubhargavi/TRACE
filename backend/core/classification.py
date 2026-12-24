@@ -197,13 +197,17 @@ def _build_result(
 def classify_incident(
     incident: Incident,
     tool_results: tuple[ToolResult, ...],
+    *,
+    inspect_all_evidence: bool = False,
 ) -> ClassificationResult:
-    """Classify only patterns supported by returned, validated evidence."""
+    """Classify tool-returned evidence, or provisionally inspect the input bundle."""
     returned_ids = {
         reference.evidence_id
         for result in tool_results
         for reference in result.evidence
     }
+    if inspect_all_evidence:
+        returned_ids.update(record.evidence_id for record in incident.evidence)
     records = tuple(
         record for record in incident.evidence if record.evidence_id in returned_ids
     )

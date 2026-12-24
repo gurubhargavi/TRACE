@@ -1,0 +1,9 @@
+[
+  {"scenario_id":"heldout-quota","scenario_type":"unseen","incident_file":"evaluation/held_out/inputs/quota_throttle.json"},
+  {"scenario_id":"heldout-duplicates","scenario_type":"unseen","incident_file":"evaluation/held_out/inputs/duplicate_records.json"},
+  {"scenario_id":"heldout-upstream","scenario_type":"unseen","incident_file":"evaluation/held_out/inputs/upstream_timeout.json"},
+  {"scenario_id":"heldout-latency","scenario_type":"unseen","incident_file":"evaluation/held_out/inputs/latency_baseline.json"},
+  {"scenario_id":"heldout-certificate","scenario_type":"unseen","incident_file":"evaluation/held_out/inputs/certificate_inventory.json"},
+  {"scenario_id":"heldout-optional-probe","scenario_type":"false_positive","incident_file":"evaluation/held_out/inputs/optional_probe.json"},
+  {"scenario_id":"heldout-healthy-watermark","scenario_type":"healthy","incident_file":"evaluation/held_out/inputs/healthy_watermark.json"}
+]

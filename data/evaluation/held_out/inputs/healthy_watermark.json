@@ -1,0 +1,17 @@
+{
+  "incident_id":"INC-HOLDOUT-HEALTHY",
+  "source":"synthetic-heldout",
+  "timestamp":"2026-12-24T06:00:00Z",
+  "symptom":"Routine archive watermark checks remain current.",
+  "pipeline":"archive-watermark",
+  "status":"HEALTHY",
+  "evidence":[
+    {
+      "evidence_id":"H-WATERMARK-001",
+      "type":"log",
+      "timestamp":"2026-12-24T06:01:00Z",
+      "content":"The archive watermark advanced and the daily transfer completed successfully.",
+      "source":"watermark-check.log"
+    }
+  ]
+}

@@ -57,7 +57,7 @@ class EvidenceRecord(BaseModel):
 
     evidence_id: StrictStr
     type: EvidenceType
-    timestamp: AwareDatetime
+    timestamp: AwareDatetime | None = None
     content: EvidenceContent
     source: StrictStr | None = None
 

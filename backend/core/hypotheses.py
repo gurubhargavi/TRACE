@@ -28,8 +28,76 @@ _INCONCLUSIVE_CATEGORIES = {
     "performance_degradation",
 }
 
+_EVIDENCE_GAPS = {
+    "schema_mismatch": (
+        ("metadata", "A read-only schema comparison."),
+        ("log", "A related pipeline error or outcome log."),
+        ("metric", "A metric describing processing impact."),
+        ("configuration", "Configuration history for the affected pipeline."),
+        ("ticket", "A deployment or change-history record."),
+    ),
+    "pipeline_execution_failure": (
+        ("log", "A pipeline execution log."),
+        ("metric", "Run outcome and processing metrics."),
+        ("configuration", "Recent configuration history."),
+        ("ticket", "Deployment or change-history records."),
+        ("metadata", "Pipeline or schema context."),
+    ),
+    "sql_transformation_error": (
+        ("log", "A transformation error log."),
+        ("configuration", "Transformation configuration history."),
+        ("ticket", "Deployment or code-change records."),
+        ("metric", "Processing impact metrics."),
+    ),
+    "api_rate_limit": (
+        ("log", "An API response or throttling log."),
+        ("metric", "Request and throttling metrics."),
+        ("metadata", "The affected dependency context."),
+    ),
+    "permission_failure": (
+        ("log", "An access-denial log."),
+        ("configuration", "Permission-related configuration history."),
+        ("metadata", "The affected resource context."),
+    ),
+    "configuration_change": (
+        ("configuration", "A before-and-after configuration comparison."),
+        ("ticket", "A deployment or change-history record."),
+        ("log", "A log linking the change to the symptom."),
+        ("metric", "Processing metrics around the reported change."),
+    ),
+    "data_quality_issue": (
+        ("metric", "A validation, null, or invalid-record metric."),
+        ("metadata", "Schema or data-quality context."),
+        ("log", "A related validation log."),
+    ),
+    "dependency_failure": (
+        ("metadata", "Explicit upstream/downstream dependency context."),
+        ("log", "A dependency availability or timeout log."),
+        ("metric", "Dependency and processing metrics."),
+    ),
+    "application_code_defect": (
+        ("log", "An application exception log."),
+        ("ticket", "A deployment or code-change record."),
+        ("configuration", "Relevant runtime configuration history."),
+        ("metric", "Worker or processing impact metrics."),
+    ),
+    "performance_degradation": (
+        ("metric", "A current metric and comparable baseline."),
+        ("log", "A time-bounded worker or service log."),
+        ("metadata", "The affected processing component context."),
+    ),
+    "healthy_system": (
+        ("log", "A successful-run log."),
+        ("metric", "A successful-run or health metric."),
+    ),
+}
 
-def build_hypotheses(classification: ClassificationResult) -> tuple[Hypothesis, ...]:
+
+def build_hypotheses(
+    classification: ClassificationResult,
+    *,
+    available_evidence_types: frozenset[str] = frozenset(),
+) -> tuple[Hypothesis, ...]:
     """Create at most one hypothesis per supported category, without scoring."""
     hypotheses = []
     for category in classification.candidates:
@@ -83,6 +151,11 @@ def build_hypotheses(classification: ClassificationResult) -> tuple[Hypothesis, 
                 assessment=assessment,
                 supporting_evidence_ids=supporting_ids,
                 contrary_evidence_ids=contrary_ids,
+                missing_evidence=tuple(
+                    description
+                    for evidence_type, description in _EVIDENCE_GAPS.get(category, ())
+                    if evidence_type not in available_evidence_types
+                ),
                 explanation=explanation,
             )
         )

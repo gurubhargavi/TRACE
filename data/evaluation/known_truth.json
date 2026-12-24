@@ -1,0 +1,19 @@
+{
+  "known-schema":{"incident":true,"expected_category":"schema_mismatch"},
+  "known-pipeline":{"incident":true,"expected_category":"pipeline_execution_failure"},
+  "known-sql":{"incident":true,"expected_category":"sql_transformation_error"},
+  "known-rate-limit":{"incident":true,"expected_category":"api_rate_limit"},
+  "known-permission":{"incident":true,"expected_category":"permission_failure"},
+  "known-configuration":{"incident":true,"expected_category":"configuration_change"},
+  "known-quality":{"incident":true,"expected_category":"data_quality_issue"},
+  "known-dependency":{"incident":true,"expected_category":"dependency_failure"},
+  "known-application":{"incident":true,"expected_category":"application_code_defect"},
+  "known-healthy":{"incident":false,"expected_category":"healthy_system","expected_severity":"INFORMATIONAL"},
+  "known-ambiguous":{"incident":null},
+  "known-missing":{"incident":null},
+  "known-contradictory":{"incident":null},
+  "known-false-positive":{"incident":false},
+  "known-unseen":{"incident":null},
+  "known-monitoring-unavailable":{"incident":null},
+  "known-tool-failure":{"incident":true,"expected_stop_reasons":["all_tools_failed"]}
+}

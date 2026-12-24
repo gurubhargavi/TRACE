@@ -1,6 +1,7 @@
 """Build deterministic, redacted reports from validated Stage 5–6 results."""
 
-from collections.abc import Mapping
+import hashlib
+import json
 
 from pydantic import ValidationError
 
@@ -8,100 +9,21 @@ from backend.core.recommendations import build_recommendation_plan
 from backend.core.results import InvestigationResult
 from backend.models.approval import ApprovalRecord
 from backend.models.report import InvestigationReport
+from backend.security.sanitization import sanitize_investigation_result
 from backend.security.redaction import redact_text
 
 
 MAX_REPORT_APPROVAL_RECORDS = 1000
-_EVIDENCE_ID_COLLECTIONS = {
-    "evidence_ids",
-    "supporting_evidence_ids",
-    "contrary_evidence_ids",
-}
 
 
 class ReportBuildError(ValueError):
     """Raised when a safe structured report cannot be constructed."""
 
 
-def _redacted_evidence_id_map(result: InvestigationResult) -> dict[str, str]:
-    evidence_ids = {
-        reference.evidence_id
-        for tool_result in result.tool_results
-        for reference in tool_result.evidence
-    }
-    sensitive_ids = sorted(
-        evidence_id
-        for evidence_id in evidence_ids
-        if redact_text(evidence_id) != evidence_id
-    )
-    occupied = set(evidence_ids)
-    aliases: dict[str, str] = {}
-    next_alias_number = 1
-    for evidence_id in sensitive_ids:
-        while True:
-            alias = f"TRACE-REDACTED-EVIDENCE-{next_alias_number:04d}"
-            next_alias_number += 1
-            if alias not in occupied:
-                occupied.add(alias)
-                aliases[evidence_id] = alias
-                break
-    return aliases
-
-
-def _sanitize_report_value(
-    value: object,
-    *,
-    field_name: str | None,
-    incident_id: str,
-    evidence_id_map: Mapping[str, str],
-) -> object:
-    if field_name == "incident_id" and isinstance(value, str):
-        return incident_id
-    if field_name == "evidence_id" and isinstance(value, str):
-        return evidence_id_map.get(value, redact_text(value))
-    if field_name in _EVIDENCE_ID_COLLECTIONS and isinstance(value, (list, tuple)):
-        return [
-            evidence_id_map.get(item, redact_text(item)) if isinstance(item, str) else item
-            for item in value
-        ]
-    if isinstance(value, dict):
-        return {
-            key: _sanitize_report_value(
-                item,
-                field_name=key,
-                incident_id=incident_id,
-                evidence_id_map=evidence_id_map,
-            )
-            for key, item in value.items()
-        }
-    if isinstance(value, (list, tuple)):
-        return [
-            _sanitize_report_value(
-                item,
-                field_name=None,
-                incident_id=incident_id,
-                evidence_id_map=evidence_id_map,
-            )
-            for item in value
-        ]
-    if isinstance(value, str):
-        return redact_text(value)
-    return value
-
-
 def _sanitize_investigation(result: InvestigationResult) -> InvestigationResult:
-    safe_incident_id = redact_text(result.incident_id)
-    evidence_id_map = _redacted_evidence_id_map(result)
-    raw_data = result.model_dump(mode="json")
-    safe_data = _sanitize_report_value(
-        raw_data,
-        field_name=None,
-        incident_id=safe_incident_id,
-        evidence_id_map=evidence_id_map,
-    )
     try:
-        return InvestigationResult.model_validate(safe_data)
-    except ValidationError:
+        return sanitize_investigation_result(result)
+    except ValueError:
         raise ReportBuildError(
             "The sanitized investigation failed report validation."
         ) from None
@@ -122,7 +44,18 @@ def build_report(
 
     safe_incident_id = redact_text(investigation.incident_id)
     safe_investigation = _sanitize_investigation(investigation)
-    recommendation_plan = build_recommendation_plan(investigation)
+    recommendation_plan = build_recommendation_plan(safe_investigation)
+    stable_investigation = json.dumps(
+        safe_investigation.model_dump(mode="json"),
+        ensure_ascii=False,
+        sort_keys=True,
+        separators=(",", ":"),
+    )
+    investigation_id = (
+        "TRACE-INV-"
+        + hashlib.sha256(stable_investigation.encode("utf-8")).hexdigest()[:32]
+    )
+    snapshot = safe_investigation.monitoring_snapshot
 
     sanitized_approvals = []
     for record in approval_records:
@@ -141,6 +74,18 @@ def build_report(
 
     try:
         return InvestigationReport(
+            report_version="1.1",
+            investigation_id=investigation_id,
+            data_mode=safe_investigation.data_mode,
+            monitoring_source=(
+                snapshot.source
+                if snapshot is not None
+                else safe_investigation.source
+            ),
+            collection_timestamp=(
+                snapshot.collected_at if snapshot is not None else None
+            ),
+            validation_status="validated",
             incident_id=safe_incident_id,
             investigation=safe_investigation,
             recommendation_plan=recommendation_plan,

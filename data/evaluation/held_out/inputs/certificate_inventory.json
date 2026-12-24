@@ -1,0 +1,17 @@
+{
+  "incident_id":"INC-HOLDOUT-CERTIFICATE",
+  "source":"synthetic-heldout",
+  "timestamp":"2026-12-24T05:40:00Z",
+  "symptom":"A certificate fingerprint differs from the inventory.",
+  "pipeline":"partner-ingest",
+  "status":"DEGRADED",
+  "evidence":[
+    {
+      "evidence_id":"H-CERTIFICATE-001",
+      "type":"log",
+      "timestamp":"2026-12-24T05:41:00Z",
+      "content":"TLS certificate fingerprint changed; the handshake was not attempted while policy inventory was checked.",
+      "source":"partner-ingest.log"
+    }
+  ]
+}

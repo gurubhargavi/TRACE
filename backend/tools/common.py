@@ -40,9 +40,21 @@ def select_evidence(
     for record in incident.evidence:
         if record.type not in evidence_types:
             continue
-        if arguments.start_time is not None and record.timestamp < arguments.start_time:
+        if (
+            arguments.start_time is not None
+            and (
+                record.timestamp is None
+                or record.timestamp < arguments.start_time
+            )
+        ):
             continue
-        if arguments.end_time is not None and record.timestamp > arguments.end_time:
+        if (
+            arguments.end_time is not None
+            and (
+                record.timestamp is None
+                or record.timestamp > arguments.end_time
+            )
+        ):
             continue
         if arguments.component is not None and not _component_matches(
             incident, record, arguments.component
@@ -54,7 +66,13 @@ def select_evidence(
         ):
             continue
         selected.append(record)
-    selected.sort(key=lambda record: (record.timestamp, record.evidence_id))
+    selected.sort(
+        key=lambda record: (
+            record.timestamp is None,
+            record.timestamp,
+            record.evidence_id,
+        )
+    )
     return tuple(selected[: arguments.limit])
 
 
@@ -89,5 +107,13 @@ def make_result(
         tool_name=tool_name,
         incident_id=redact_text(incident.incident_id),
         evidence=tuple(reference_for(record) for record in records),
-        observations=observations,
+        observations=tuple(
+            observation.model_copy(
+                update={
+                    "kind": redact_text(observation.kind),
+                    "description": redact_text(observation.description),
+                }
+            )
+            for observation in observations
+        ),
     )

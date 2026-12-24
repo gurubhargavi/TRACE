@@ -1,0 +1,17 @@
+{
+  "incident_id":"INC-HOLDOUT-LATENCY",
+  "source":"synthetic-heldout",
+  "timestamp":"2026-12-24T05:30:00Z",
+  "symptom":"The reconciliation stage is slower than its recorded baseline.",
+  "pipeline":"reconciliation",
+  "status":"DEGRADED",
+  "evidence":[
+    {
+      "evidence_id":"H-LATENCY-001",
+      "type":"metric",
+      "timestamp":"2026-12-24T05:31:00Z",
+      "content":{"current_p95_duration_ms":180,"baseline_p95_duration_ms":100},
+      "source":"reconciliation-metrics"
+    }
+  ]
+}

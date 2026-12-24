@@ -12,6 +12,7 @@ from backend.security.permissions import (
     ToolPermissionError,
 )
 from backend.security.redaction import redact_text
+from backend.security.sanitization import prepare_incident_for_analysis
 from backend.tools.code_history import inspect_code_history
 from backend.tools.config_history import compare_configuration
 from backend.tools.dependencies import inspect_dependencies
@@ -117,7 +118,8 @@ class ReadOnlyToolRegistry:
             raise ToolArgumentError("Invalid arguments for evidence tool.") from exc
 
         try:
-            result = self._tools[tool_name](incident, validated_arguments)
+            analysis_incident = prepare_incident_for_analysis(incident)
+            result = self._tools[tool_name](analysis_incident, validated_arguments)
         except (ValidationError, ValueError, TypeError, KeyError) as exc:
             self.audit_trail.record(
                 tool_name=tool_name,

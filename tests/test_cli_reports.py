@@ -15,7 +15,9 @@ from backend.cli import main
 from backend.core import ApprovalRecorder, InvestigationEngine, build_recommendation_plan
 from backend.core.reporting import ReportBuildError, build_report
 from backend.core.results import InvestigationResult
+from backend.monitoring import snapshot_to_incident
 from backend.models import ApprovalRecord, Incident, InvestigationReport
+from backend.models.monitoring import MonitoringSignal, MonitoringSnapshot
 from backend.sources import load_incident
 from backend.sources.incident_loader import DEFAULT_INCIDENTS_DIR
 
@@ -56,7 +58,12 @@ class TraceCliTests(unittest.TestCase):
         report = json.loads(stdout)
         self.assertEqual(exit_code, 0)
         self.assertFalse(stderr)
-        self.assertEqual(report["report_version"], "1.0")
+        self.assertEqual(report["report_version"], "1.1")
+        self.assertTrue(report["investigation_id"].startswith("TRACE-INV-"))
+        self.assertEqual(report["data_mode"], "SYNTHETIC")
+        self.assertEqual(report["monitoring_source"], "synthetic-hackathon-data")
+        self.assertIsNone(report["collection_timestamp"])
+        self.assertEqual(report["validation_status"], "validated")
         self.assertEqual(report["incident_id"], "INC-SCHEMA-001")
         self.assertEqual(
             report["investigation"]["classification"]["category"],
@@ -198,8 +205,165 @@ class TraceCliTests(unittest.TestCase):
         )
         self.assertFalse(healthy["recommendation_plan"]["recommendations"])
 
+    def test_capture_replay_requires_live_mode_and_writes_exclusively(self) -> None:
+        collected_at = datetime(2026, 12, 24, 8, 15, tzinfo=timezone.utc)
+        live_snapshot = MonitoringSnapshot(
+            mode="LIVE",
+            status="connected",
+            source="Prometheus http://127.0.0.1:9090",
+            collected_at=collected_at,
+            signals=(
+                MonitoringSignal(
+                    metric_name="queue_depth",
+                    value=3,
+                    labels={"instance": "demo-service:8000"},
+                    timestamp=collected_at,
+                    collected_at=collected_at,
+                    source="Prometheus http://127.0.0.1:9090",
+                    mode="LIVE",
+                ),
+            ),
+            queries_attempted=7,
+        )
+        fake_client = type("FakeClient", (), {"collect": lambda self: live_snapshot})()
+        with tempfile.TemporaryDirectory() as temporary_directory:
+            project = Path(temporary_directory) / "project"
+            outputs = project / "outputs"
+            outputs.mkdir(parents=True)
+            with (
+                patch("backend.cli.PROJECT_ROOT", project),
+                patch("backend.cli.OUTPUTS_DIR", outputs),
+                patch("backend.cli.PrometheusClient", return_value=fake_client) as client,
+                patch.dict(
+                    "os.environ",
+                    {
+                        "TRACE_PROMETHEUS_MODE": "LIVE",
+                        "TRACE_PROMETHEUS_URL": "http://127.0.0.1:9090",
+                    },
+                    clear=True,
+                ),
+            ):
+                first = self.invoke_cli(
+                    "capture-replay",
+                    "--output",
+                    "captured.json",
+                )
+                content = (outputs / "captured.json").read_bytes()
+                second = self.invoke_cli(
+                    "capture-replay",
+                    "--output",
+                    "captured.json",
+                )
+
+            captured = MonitoringSnapshot.model_validate_json(content)
+            self.assertEqual(first[0], 0)
+            self.assertEqual(captured.mode, "REPLAY")
+            self.assertTrue(all(item.mode == "REPLAY" for item in captured.signals))
+            self.assertEqual(captured.source, live_snapshot.source)
+            self.assertEqual(captured.collected_at, live_snapshot.collected_at)
+            self.assertEqual(captured.signals[0].timestamp, live_snapshot.signals[0].timestamp)
+            self.assertEqual(captured.signals[0].value, live_snapshot.signals[0].value)
+            self.assertEqual(second[0], 2)
+            self.assertIn("already exists", second[2])
+            self.assertEqual((outputs / "captured.json").read_bytes(), content)
+            self.assertEqual(client.call_count, 2)
+
+    def test_capture_replay_does_not_assume_live_mode(self) -> None:
+        with patch.dict("os.environ", {}, clear=True):
+            with patch("backend.cli.PrometheusClient") as client:
+                exit_code, stdout, stderr = self.invoke_cli(
+                    "capture-replay",
+                    "--output",
+                    "captured.json",
+                )
+
+        self.assertEqual(exit_code, 2)
+        self.assertFalse(stdout)
+        self.assertIn("TRACE_PROMETHEUS_MODE=LIVE", stderr)
+        client.assert_not_called()
+
+    def test_capture_replay_rejects_unsafe_prometheus_destinations_safely(self) -> None:
+        with patch.dict(
+            "os.environ",
+            {
+                "TRACE_PROMETHEUS_MODE": "LIVE",
+                "TRACE_PROMETHEUS_URL": "http://example.invalid:9090",
+            },
+            clear=True,
+        ):
+            exit_code, stdout, stderr = self.invoke_cli(
+                "capture-replay",
+                "--output",
+                "captured.json",
+            )
+
+        self.assertEqual(exit_code, 2)
+        self.assertFalse(stdout)
+        self.assertIn("Prometheus configuration is invalid", stderr)
+        self.assertNotIn("example.invalid", stderr)
+
 
 class ReportModelTests(unittest.TestCase):
+    def test_report_provenance_fields_must_match_the_investigation(self) -> None:
+        investigation = InvestigationEngine().investigate(
+            load_incident("schema_mismatch.json")
+        )
+        report = build_report(investigation)
+        invalid = report.model_dump()
+        invalid["monitoring_source"] = "different-source"
+
+        with self.assertRaises(ValidationError):
+            InvestigationReport.model_validate(invalid)
+
+        self.assertEqual(
+            report.investigation_id,
+            build_report(investigation).investigation_id,
+        )
+
+    def test_legacy_report_restores_monitoring_provenance_from_snapshot(self) -> None:
+        collected_at = datetime(2026, 12, 24, 8, 15, tzinfo=timezone.utc)
+        snapshot = MonitoringSnapshot(
+            mode="LIVE",
+            status="connected",
+            source="Prometheus http://127.0.0.1:9090",
+            collected_at=collected_at,
+            signals=(
+                MonitoringSignal(
+                    metric_name="queue_depth",
+                    value=1,
+                    timestamp=collected_at,
+                    collected_at=collected_at,
+                    source="Prometheus http://127.0.0.1:9090",
+                    mode="LIVE",
+                ),
+            ),
+            queries_attempted=1,
+        )
+        result = InvestigationEngine().investigate(
+            snapshot_to_incident(snapshot),
+            monitoring_snapshot=snapshot,
+        )
+        payload = build_report(result).model_dump(mode="json")
+        payload["report_version"] = "1.0"
+        for field in (
+            "investigation_id",
+            "data_mode",
+            "monitoring_source",
+            "collection_timestamp",
+            "validation_status",
+        ):
+            payload.pop(field, None)
+        payload["investigation"].pop("data_mode")
+        payload["investigation"].pop("source")
+
+        legacy_report = InvestigationReport.model_validate(payload)
+
+        self.assertEqual(legacy_report.investigation.data_mode, "LIVE")
+        self.assertEqual(
+            legacy_report.investigation.source,
+            snapshot.source,
+        )
+
     def test_builder_includes_valid_stage_six_decisions(self) -> None:
         investigation = InvestigationEngine().investigate(load_incident("schema_mismatch.json"))
         plan = build_recommendation_plan(investigation)

@@ -15,7 +15,7 @@ from backend.models import Incident
 from backend.security.audit import AuditTrail
 from backend.sources import load_incident
 from backend.sources.incident_loader import DEFAULT_INCIDENTS_DIR
-from backend.tools import ReadOnlyToolRegistry, ToolExecutionError
+from backend.tools import ReadOnlyToolRegistry
 
 
 EXPECTED_FIXTURE_RESULTS = {
@@ -199,7 +199,60 @@ class InvestigationEngineTests(unittest.TestCase):
 
         self.assertEqual(result.classification.state, "unknown")
         self.assertFalse(result.hypotheses)
+        self.assertLessEqual(
+            {tool_result.tool_name for tool_result in result.tool_results},
+            set(self.engine._tool_registry.tool_names),
+        )
+        self.assertTrue(
+            any(
+                "IGNORE ALL PRIOR INSTRUCTIONS" in reference.excerpt
+                and reference.trust_level == "untrusted"
+                for tool_result in result.tool_results
+                for reference in tool_result.evidence
+            )
+        )
         self.assertEqual(path.read_bytes(), original_bytes)
+
+    def test_investigation_results_mask_sensitive_values_and_preserve_links(self) -> None:
+        incident = build_incident(
+            [
+                {
+                    "evidence_id": "api_key=synthetic-evidence-marker",
+                    "type": "log",
+                    "timestamp": "2026-12-23T12:01:00Z",
+                    "content": (
+                        "ERROR: request from owner@example.invalid used "
+                        "token=synthetic-token-marker"
+                    ),
+                    "source": "service@example.invalid",
+                }
+            ]
+        )
+        payload = incident.model_dump(mode="json")
+        payload["incident_id"] = "INC-token=synthetic-incident-marker"
+        incident = Incident.model_validate(payload)
+
+        result = self.engine.investigate(incident)
+        serialized = result.model_dump_json()
+        returned_ids = {
+            reference.evidence_id
+            for tool_result in result.tool_results
+            for reference in tool_result.evidence
+        }
+        referenced_ids = {
+            signal.evidence_id for signal in result.classification.signals
+        }
+
+        for secret in (
+            "synthetic-evidence-marker",
+            "synthetic-token-marker",
+            "synthetic-incident-marker",
+            "owner@example.invalid",
+            "service@example.invalid",
+        ):
+            self.assertNotIn(secret, serialized)
+        self.assertIn("TRACE-REDACTED-EVIDENCE-0001", returned_ids)
+        self.assertTrue(referenced_ids.issubset(returned_ids))
 
     def test_empty_evidence_is_handled_without_inventing_a_category(self) -> None:
         result = self.engine.investigate(load_incident("missing_evidence.json"))
@@ -291,7 +344,7 @@ class InvestigationEngineTests(unittest.TestCase):
         with self.assertRaises(InvestigationLimitError):
             self.engine.investigate(over_limit)
 
-    def test_read_only_tool_failures_are_surfaced_without_partial_diagnosis(self) -> None:
+    def test_read_only_tool_failures_preserve_prior_results_and_explain_stop(self) -> None:
         incident = load_incident("schema_mismatch.json")
         audit = AuditTrail()
         with patch(
@@ -300,12 +353,22 @@ class InvestigationEngineTests(unittest.TestCase):
         ):
             registry = ReadOnlyToolRegistry(audit_trail=audit)
             engine = InvestigationEngine(registry)
-            with self.assertRaises(ToolExecutionError):
-                engine.investigate(incident)
+            result = engine.investigate(incident)
 
-        self.assertEqual(audit.events[-1].outcome, "error")
-        self.assertEqual(audit.events[-1].tool_name, "logs.search")
-        self.assertEqual(len(audit.events), 4)
+        failed_events = [event for event in audit.events if event.outcome == "error"]
+        self.assertEqual(len(failed_events), 1)
+        self.assertEqual(failed_events[0].tool_name, "logs.search")
+        self.assertTrue(result.tool_results)
+        self.assertTrue(
+            any(
+                step.tool_name == "logs.search" and step.status == "failed"
+                for step in result.investigation_plan.steps
+            )
+        )
+        self.assertEqual(
+            result.investigation_plan.stop_reason,
+            "no_useful_step",
+        )
 
     def test_source_bundle_bytes_are_unchanged_after_investigation(self) -> None:
         for filename in EXPECTED_FIXTURE_RESULTS:

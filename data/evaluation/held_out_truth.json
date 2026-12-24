@@ -1,0 +1,9 @@
+{
+  "heldout-quota":{"incident":true,"expected_category":"api_rate_limit","expected_severity":"SEV-4","relevant_evidence_ids":["H-QUOTA-001"],"expected_stop_reasons":["evidence_sufficient","no_useful_step"]},
+  "heldout-duplicates":{"incident":true,"expected_category":"data_quality_issue","expected_severity":"SEV-4","relevant_evidence_ids":["H-DUPLICATE-001"],"expected_stop_reasons":["evidence_sufficient","no_useful_step"]},
+  "heldout-upstream":{"incident":true,"expected_category":"dependency_failure","expected_severity":"SEV-4","relevant_evidence_ids":["H-UPSTREAM-001"],"expected_stop_reasons":["evidence_sufficient","no_useful_step"]},
+  "heldout-latency":{"incident":true,"expected_category":"performance_degradation","expected_severity":"SEV-4","relevant_evidence_ids":["H-LATENCY-001"],"expected_stop_reasons":["evidence_sufficient","no_useful_step"]},
+  "heldout-certificate":{"incident":true,"expected_category":"unknown","relevant_evidence_ids":["H-CERTIFICATE-001"],"expected_stop_reasons":["no_useful_step"]},
+  "heldout-optional-probe":{"incident":false,"relevant_evidence_ids":["H-PROBE-001"],"expected_stop_reasons":["no_useful_step"]},
+  "heldout-healthy-watermark":{"incident":false,"expected_category":"healthy_system","expected_severity":"INFORMATIONAL","relevant_evidence_ids":["H-WATERMARK-001"],"expected_stop_reasons":["evidence_sufficient","no_useful_step"]}
+}

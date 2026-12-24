@@ -1,0 +1,17 @@
+{
+  "incident_id":"INC-HOLDOUT-DUPLICATES",
+  "source":"synthetic-heldout",
+  "timestamp":"2026-12-24T05:10:00Z",
+  "symptom":"The reconciliation validation reports repeated shipment keys.",
+  "pipeline":"shipment-reconcile",
+  "status":"DEGRADED",
+  "evidence":[
+    {
+      "evidence_id":"H-DUPLICATE-001",
+      "type":"log",
+      "timestamp":"2026-12-24T05:11:00Z",
+      "content":"Validation found duplicate records for shipment keys in the reconciliation batch.",
+      "source":"reconcile-validator.log"
+    }
+  ]
+}

@@ -105,6 +105,7 @@ class Hypothesis(BaseModel):
     assessment: HypothesisAssessment
     supporting_evidence_ids: tuple[StrictStr, ...] = ()
     contrary_evidence_ids: tuple[StrictStr, ...] = ()
+    missing_evidence: tuple[StrictStr, ...] = ()
     explanation: StrictStr
 
     @field_validator("hypothesis_id", "statement", "explanation")
@@ -120,11 +121,17 @@ class Hypothesis(BaseModel):
             raise ValueError("supporting evidence IDs must be unique")
         if len(self.contrary_evidence_ids) != len(set(self.contrary_evidence_ids)):
             raise ValueError("contrary evidence IDs must be unique")
+        if len(self.missing_evidence) != len(set(self.missing_evidence)):
+            raise ValueError("hypothesis evidence gaps must be unique")
         if self.assessment == "conflicting" and (
             not self.supporting_evidence_ids or not self.contrary_evidence_ids
         ):
             raise ValueError("a conflicting hypothesis needs supporting and contrary evidence")
-        if self.assessment != "conflicting" and not self.supporting_evidence_ids:
+        if (
+            self.assessment != "conflicting"
+            and not self.supporting_evidence_ids
+            and not (self.category == "unknown" and self.assessment == "inconclusive")
+        ):
             raise ValueError("a non-conflicting hypothesis needs supporting evidence")
         return self
 

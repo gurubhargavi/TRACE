@@ -63,7 +63,7 @@ class EvidenceReference(BaseModel):
 
     evidence_id: StrictStr
     evidence_type: EvidenceType
-    timestamp: AwareDatetime
+    timestamp: AwareDatetime | None = None
     source: StrictStr | None
     excerpt: StrictStr
     trust_level: Literal["untrusted"] = "untrusted"
@@ -77,6 +77,7 @@ class ToolObservation(BaseModel):
     evidence_id: StrictStr
     kind: StrictStr
     description: StrictStr
+    trust_level: Literal["untrusted"] = "untrusted"
 
 
 class ToolResult(BaseModel):

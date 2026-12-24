@@ -1,0 +1,17 @@
+{
+  "incident_id":"INC-HOLDOUT-UPSTREAM",
+  "source":"synthetic-heldout",
+  "timestamp":"2026-12-24T05:20:00Z",
+  "symptom":"The catalog enrichment stage is delayed.",
+  "pipeline":"catalog-enrichment",
+  "status":"DEGRADED",
+  "evidence":[
+    {
+      "evidence_id":"H-UPSTREAM-001",
+      "type":"log",
+      "timestamp":"2026-12-24T05:21:00Z",
+      "content":"The upstream catalog endpoint timed out while enriching shipment records.",
+      "source":"enrichment-worker.log"
+    }
+  ]
+}

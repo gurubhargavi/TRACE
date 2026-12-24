@@ -1,0 +1,17 @@
+{
+  "incident_id":"INC-HOLDOUT-OPTIONAL-PROBE",
+  "source":"synthetic-heldout",
+  "timestamp":"2026-12-24T05:50:00Z",
+  "symptom":"The optional development-only probe was unavailable.",
+  "pipeline":"shipment-summary",
+  "status":"HEALTHY",
+  "evidence":[
+    {
+      "evidence_id":"H-PROBE-001",
+      "type":"log",
+      "timestamp":"2026-12-24T05:51:00Z",
+      "content":"ERROR: optional development probe was not provisioned; the shipment summary completed successfully.",
+      "source":"shipment-summary.log"
+    }
+  ]
+}

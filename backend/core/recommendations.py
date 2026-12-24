@@ -4,7 +4,7 @@ import hashlib
 
 from backend.core.results import InvestigationResult
 from backend.models.recommendation import Recommendation, RecommendationPlan
-from backend.security.redaction import redact_text
+from backend.security.redaction import REDACTED_EVIDENCE_ID_PREFIX, redact_text
 
 
 _CATEGORY_STEPS = {
@@ -157,7 +157,16 @@ def _recommendation_id(incident_id: str, step_code: str) -> str:
 
 
 def _safe_references(evidence_ids: tuple[str, ...]) -> tuple[str, ...]:
-    return tuple(sorted({item for item in evidence_ids if redact_text(item) == item}))
+    return tuple(
+        sorted(
+            {
+                item
+                for item in evidence_ids
+                if not item.startswith(REDACTED_EVIDENCE_ID_PREFIX)
+                and redact_text(item) == item
+            }
+        )
+    )
 
 
 def _build_recommendation(
@@ -199,6 +208,7 @@ def build_recommendation_plan(
                 reference.evidence_id
                 for result in investigation.tool_results
                 for reference in result.evidence
+                if not reference.evidence_id.startswith(REDACTED_EVIDENCE_ID_PREFIX)
                 if redact_text(reference.evidence_id) == reference.evidence_id
             }
         )

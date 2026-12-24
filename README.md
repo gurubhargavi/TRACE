@@ -1,109 +1,87 @@
 # TRACE
 
-TRACE (Trustworthy Root-cause Analysis & Change Evaluation) is a local,
-synthetic-data project for investigating data-system incidents. It is designed
-to help a person examine evidence, compare possible causes, and understand safe
-next steps. TRACE is not a self-healing system and does not apply fixes.
+TRACE (Trustworthy Root-cause Analysis & Change Evaluation) is a read-only
+incident detection and investigation platform. It runs reproducible
+investigations against local synthetic incident bundles, explicitly configured
+LIVE Prometheus metrics, or saved REPLAY snapshots. It explains its evidence,
+uncertainty, likely causes, and potential impact; it never applies fixes.
 
 ## Main capabilities
 
-Current and planned capabilities include:
+TRACE provides:
 
 - Loading and validating synthetic incident information.
 - Classifying incidents and evaluating competing root-cause hypotheses.
+- Explainable anomaly detection, severity, and separate confidence assessments.
 - Collecting evidence from approved, read-only local sources.
+- Adapting bounded investigation steps to hypotheses and evidence gaps.
+- Constructing evidence-linked timelines, dependency relationships, and
+  cautious causal findings.
 - Producing evidence-backed diagnoses and remediation recommendations.
 - Recording human approval decisions without executing remediation.
 - Running investigations from the command line and exporting JSON reports.
-- Providing a dashboard (planned for a later stage).
+- Providing a Streamlit dashboard for SYNTHETIC, PROMETHEUS, and REPLAY
+  workflows, with mode-specific provenance and validated JSON reports, dark
+  and light themes, real-data monitoring charts, and an evidence-backed 3D
+  dependency view.
+- Querying a fixed set of Prometheus metrics over read-only HTTP GET requests;
+  retaining partial results and showing endpoint health separately from
+  collection status.
+- Capturing usable LIVE metric samples into a new, non-overwriting REPLAY file.
 
-These are project goals; capabilities are being implemented and verified in
-stages. TRACE currently includes validated incident and evidence models, a
-read-only loader for local synthetic JSON incident bundles, an allowlisted
-read-only evidence-tool registry with in-memory auditing, a deterministic
-classification and diagnosis engine, evidence-linked next-step proposals, and
-an in-memory recorder for human decisions. Stage 7 adds the command-line
-workflow and structured JSON reports. TRACE does not prove root cause, execute
-proposals, or perform remediation.
+TRACE includes validated incident and monitoring models, a confined
+read-only incident loader, six allowlisted read-only evidence tools, a
+deterministic detection and adaptive investigation engine, evidence-linked
+causal analysis, structured reports, optional local persistence, and a
+Streamlit dashboard. Findings are evidence-bounded and do not prove causation.
 
 ## Technology stack
 
 - Python 3.13
-- Git
 - Pydantic v2 for structured model validation
-- pytest for tests (planned)
-- Streamlit for the dashboard (planned)
-- Python standard library for basic local file and JSON handling
-- Python's built-in `unittest` for models, loading, read-only tools,
-  investigation, recommendations, approval, CLI, and report tests
+- pytest and unittest for tests
+- Streamlit for the local dashboard
+- Altair for data-driven charts
+- Prometheus and Docker Compose for the optional local monitoring demo
+- Python standard library for HTTP, JSON, and local file handling
 
-Dependencies will be added only when needed in later implementation stages.
+`requirements.txt` declares Pydantic v2 and Streamlit. Pip installs their
+required transitive packages from that file.
 
 ## Project structure
 
 ```text
 TRACE/
 ├── backend/
-│   ├── cli.py
-│   ├── agents/
-│   ├── api/
 │   ├── core/
-│   │   ├── __init__.py
-│   │   ├── approval.py
-│   │   ├── classification.py
-│   │   ├── diagnosis.py
-│   │   ├── engine.py
-│   │   ├── hypotheses.py
-│   │   ├── recommendations.py
-│   │   ├── reporting.py
-│   │   └── results.py
+│   │   ├── detection.py, planner.py, causal_analysis.py
+│   │   ├── engine.py, classification.py, diagnosis.py
+│   │   └── reporting.py, recommendations.py, results.py
 │   ├── models/
-│   │   ├── __init__.py
-│   │   ├── approval.py
-│   │   ├── evidence.py
-│   │   ├── incident.py
-│   │   ├── investigation.py
-│   │   ├── report.py
-│   │   └── recommendation.py
-│   ├── security/
-│   │   ├── audit.py
-│   │   ├── permissions.py
-│   │   └── redaction.py
-│   ├── sources/
-│   │   └── incident_loader.py
-│   ├── tools/
-│   │   ├── common.py
-│   │   ├── models.py
-│   │   ├── registry.py
-│   │   ├── logs.py
-│   │   ├── metrics.py
-│   │   ├── metadata.py
-│   │   ├── dependencies.py
-│   │   ├── config_history.py
-│   │   └── code_history.py
-│   └── storage/
-├── data/
-│   ├── incidents/
-│   ├── logs/
-│   ├── metadata/
-│   └── metrics/
-├── docs/
-│   ├── EVIDENCE_TOOLS.md
-│   ├── IMPLEMENTATION_PLAN.md
-│   ├── INVESTIGATION.md
-│   ├── MODELS_AND_VALIDATION.md
-│   ├── CLI_AND_REPORTS.md
-│   └── RECOMMENDATIONS_AND_APPROVAL.md
+│   ├── monitoring/       # Prometheus adapter and REPLAY loader
+│   ├── persistence/      # opt-in sanitized local investigation records
+│   ├── security/         # read-only policy, audit, masking
+│   ├── sources/          # confined incident bundle loader
+│   ├── tools/            # six allowlisted read-only evidence tools
+│   ├── cli.py
+│   └── evaluation.py
+├── data/incidents/       # validated SYNTHETIC scenarios
+├── data/evaluation/      # inputs and separately stored expected labels
+├── data/replay_snapshot.json
+├── demo/                 # local operational-metrics service
 ├── frontend/
-├── outputs/
+│   ├── app.py            # Streamlit dashboard and source-mode workflows
+│   ├── theme.py          # shared theme and presentation helpers
+│   └── components/       # monitoring charts and evidence-backed 3D map
+├── prometheus/           # scrape configuration
+├── docs/
 ├── tests/
-├── .gitignore
-├── README.md
+├── docker-compose.yml
 └── requirements.txt
 ```
 
-Generated reports in `outputs/` are excluded from Git. Its `.gitkeep` file
-preserves the empty folder in the repository.
+Generated reports and captures are written exclusively under `outputs/`;
+existing files are never overwritten.
 
 ## Setup on Windows PowerShell
 
@@ -123,19 +101,19 @@ run:
 deactivate
 ```
 
-Install the current project dependency from the virtual environment:
+Install the application dependencies:
 
 ```powershell
 python -m pip install -r requirements.txt
 ```
 
-Run the current tests with Python's built-in test runner:
+Install pytest as a test-only tool, then run either test command:
 
 ```powershell
+python -m pip install pytest
+python -m pytest -q
 python -m unittest discover -s tests -v
 ```
-
-`requirements.txt` will be updated as later stages add dependencies.
 
 ## Command-line investigation and JSON reports
 
@@ -160,6 +138,65 @@ in a versioned JSON envelope. CLI runs do not prompt for or invent approval
 decisions. See [`docs/CLI_AND_REPORTS.md`](./docs/CLI_AND_REPORTS.md) for the
 report fields, redaction behavior, and error handling.
 
+To launch the dashboard after installing requirements:
+
+```powershell
+.\.venv\Scripts\python.exe -m streamlit run frontend\app.py
+```
+
+Choose SYNTHETIC to load an incident bundle, PROMETHEUS to collect from the
+configured endpoint, or REPLAY to investigate a saved snapshot offline.
+The dashboard separates Command Center, Live Monitoring, Investigation,
+Dependency Map, Evidence Explorer, Timeline, Recommendations & Approval, and
+JSON Report views. Chart and graph content is derived from validated
+monitoring and investigation models; missing metrics and absent dependency
+edges are shown as missing rather than fabricated.
+PROMETHEUS defaults to LIVE at `http://127.0.0.1:9090`; set
+`TRACE_PROMETHEUS_MODE=SYNTHETIC` only for artificial demo telemetry. REPLAY
+defaults to `data/replay_snapshot.json`; `TRACE_REPLAY_FILE` can select another
+snapshot. The dashboard clears investigation state when the selected source
+changes. See [`docs/DASHBOARD.md`](./docs/DASHBOARD.md) and
+[`docs/PROMETHEUS.md`](./docs/PROMETHEUS.md) for mode-specific workflows.
+
+## Prometheus and replay demonstration
+
+The local Compose stack exposes the demo service and Prometheus only on
+loopback. Start it, generate actual demo-service requests, and allow Prometheus
+to scrape:
+
+```powershell
+docker compose config
+docker compose up --build -d
+Invoke-WebRequest "http://127.0.0.1:8000/work?records=125"
+Start-Sleep -Seconds 12
+```
+
+For the demonstration workload, label the fetched telemetry SYNTHETIC:
+
+```powershell
+$env:TRACE_PROMETHEUS_URL = "http://127.0.0.1:9090"
+$env:TRACE_PROMETHEUS_MODE = "SYNTHETIC"
+.\.venv\Scripts\python.exe -m streamlit run frontend\app.py
+```
+
+Use `TRACE_PROMETHEUS_MODE=LIVE` only when the configured endpoint contains
+actual, non-synthetic system telemetry. The URL and mode are environment
+configuration; no Python source edit is required. To capture a new offline
+copy from usable LIVE samples, run:
+
+```powershell
+$env:TRACE_PROMETHEUS_MODE = "LIVE"
+$env:TRACE_PROMETHEUS_URL = "http://127.0.0.1:9090"
+.\.venv\Scripts\python.exe -m backend.cli capture-replay --output live-capture.json
+$env:TRACE_REPLAY_FILE = "$PWD\outputs\live-capture.json"
+.\.venv\Scripts\python.exe -m streamlit run frontend\app.py
+```
+
+Capture files are created exclusively, retain sample and collection timestamps
+and source, and set both snapshot and signal modes to REPLAY. Existing files are
+never overwritten. REPLAY loads only the configured bounded JSON file and
+does not contact Prometheus. Stop the local stack with `docker compose down`.
+
 To load one of the bundled synthetic incidents from the project directory:
 
 ```powershell
@@ -177,12 +214,18 @@ records calls in an in-memory audit trail. See
 [`docs/EVIDENCE_TOOLS.md`](./docs/EVIDENCE_TOOLS.md) for the interface and
 limitations.
 
-The Stage 5 investigation engine invokes those six tools, applies deterministic
-classification rules, compares possible explanations against the returned
-evidence, and reports uncertainty. It supports the known synthetic incident
-patterns and returns `unknown` or `ambiguous` when the evidence does not
-support a single conclusion. It caps investigations at 500 evidence records
-and does not assign arbitrary confidence scores. See
+The Stage 5 investigation engine forms initial hypotheses, adaptively selects
+relevant read-only tools, updates hypotheses from returned evidence, and
+records evidence gaps and its stop reason. It supports the known synthetic
+incident patterns and returns `unknown` or `ambiguous` when the evidence does
+not support a single conclusion. It enforces configurable investigation
+limits and retains successful results when an individual tool fails. It also
+includes transparent but uncalibrated detection, classification,
+root-cause-confidence, severity, and evidence-quality assessments. Phase 4
+adds evidence-linked root-cause candidates, source-timestamp timelines,
+explicit/inferred dependency paths, potential affected components, and
+cautious causal links. Temporal order and rule matches are not proof of
+causation. See
 [`docs/INVESTIGATION.md`](./docs/INVESTIGATION.md) for categories, usage, and
 limitations.
 
@@ -196,10 +239,45 @@ path. Decision records are in memory and are lost when the process exits.
 See [`docs/RECOMMENDATIONS_AND_APPROVAL.md`](./docs/RECOMMENDATIONS_AND_APPROVAL.md)
 for details and a usage example.
 
+Investigation result masking now runs before returning engine output and before
+reporting or persistence. It covers common credential assignments, provider
+tokens, private-key blocks, URL credentials, email addresses, labeled phone
+numbers, private IPv4 addresses, and sensitive field values; it is not
+complete PII detection.
+Evidence remains untrusted and the fixed read-only tool allowlist cannot be
+expanded by evidence. Persist a sanitized investigation only when explicitly
+requested:
+
+```powershell
+python -m backend.cli investigate schema_mismatch.json --save
+python -m backend.cli history
+python -m backend.cli show INV-<32-hex-characters>
+```
+
+Records are stored locally under `outputs/investigations/`; ordinary CLI and
+dashboard runs do not persist automatically. Run both synthetic evaluation
+suites with:
+
+```powershell
+python -m backend.evaluation --suite all
+```
+
+Known fixture labels and held-out labels are stored separately from scenario
+inputs. Seven held-out scenarios exercise different synthetic patterns; the
+set is small and in-repository, so its scores are not a production
+generalization claim. See
+[`docs/CLI_AND_REPORTS.md`](./docs/CLI_AND_REPORTS.md) and
+[`docs/INVESTIGATION.md`](./docs/INVESTIGATION.md) for storage, security,
+metrics, and limitations.
+
 ## Safety principles
 
-- Use synthetic data only; do not connect to production systems, cloud
-  accounts, or external infrastructure.
+- Use synthetic fixtures or a trusted Prometheus source with read-only
+  permissions. The bundled Compose demo is synthetic and is not production
+  telemetry.
+- Prometheus network requests are limited to configured loopback origins and
+  do not follow redirects; remote Prometheus endpoints are not currently
+  supported.
 - Treat incident evidence and model output as untrusted input.
 - Keep evidence access read-only.
 - Never execute remediation automatically.

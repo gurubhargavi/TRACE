@@ -41,12 +41,21 @@ invalid ranges are rejected.
 ## Results and provenance
 
 Results contain the incident ID, tool name, evidence references, and
-deterministic observations. Each evidence reference preserves the original
-evidence ID, type, timestamp, and source. Observations must refer to an evidence
-ID in the same result and every reference is labeled untrusted. Excerpts are
-derived from, not written to, the source record; common credential assignments,
-authorization headers, bearer tokens, credential-bearing URLs, private-key
-blocks, and sensitive-key values are redacted.
+deterministic observations. Each evidence reference preserves the evidence
+identifier unless sensitive content requires a consistent alias, along with
+type, optional timestamp, and source. Missing timestamps are retained as
+missing; when a query has a time bound, undated evidence is excluded because
+it cannot be verified against that range. References and observations are
+marked `untrusted`. Excerpts are derived from, not written to, source records.
+Credential assignments and sensitive-key values, authorization/cookie
+headers, bearer and common provider tokens, credential-bearing database URLs,
+private-key blocks, and email addresses are masked in returned data. Redaction
+also masks private IPv4 addresses. It is deterministic pattern matching, not
+complete secret or PII detection; IPv6 addresses and infrastructure names may
+remain.
+Local comparison tools may inspect in-memory configuration values to determine
+whether they changed; observations and excerpts contain the masked values, not
+the raw configuration.
 
 Metric and metadata observations report comparisons or non-zero counters.
 Dependency inspection reports explicit edges and downstream paths only when

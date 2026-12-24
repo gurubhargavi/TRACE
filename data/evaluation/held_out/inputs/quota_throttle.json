@@ -1,0 +1,17 @@
+{
+  "incident_id":"INC-HOLDOUT-QUOTA",
+  "source":"synthetic-heldout",
+  "timestamp":"2026-12-24T05:00:00Z",
+  "symptom":"The object archive writer is throttled.",
+  "pipeline":"object-archive",
+  "status":"DEGRADED",
+  "evidence":[
+    {
+      "evidence_id":"H-QUOTA-001",
+      "type":"log",
+      "timestamp":"2026-12-24T05:01:00Z",
+      "content":"Object archive write returned HTTP 429 after the tenant quota was reached.",
+      "source":"archive-writer.log"
+    }
+  ]
+}

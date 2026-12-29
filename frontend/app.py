@@ -1,12 +1,15 @@
-"""TRACE AI Command Center — Read-Only Level 1 Streamlit Dashboard.
+"""TRACE AI Command Center — Read-Only Level 1 + Level 2 Streamlit Dashboard.
 
 Supports full enterprise Dark & Light themes, interactive evidence-backed 3D
-dependency visualization, organized monitoring charts, and live error
-highlighting while preserving every backend contract and safety boundary.
+dependency visualization, organized monitoring charts, Level 2 remediation &
+approval packages, and live error highlighting while preserving every backend
+contract and safety boundary.
 """
 
 import hashlib
+import json
 import os
+import time
 from pathlib import Path
 from typing import cast
 
@@ -20,9 +23,17 @@ from backend.core import (
     InvestigationError,
     build_recommendation_plan,
 )
+from backend.core.approval_package import (
+    ApprovalPackageError,
+    ApprovalPackageRecorder,
+    build_approval_package,
+    render_approval_package_markdown,
+    render_investigation_report_markdown,
+)
 from backend.core.reporting import ReportBuildError, build_report
 from backend.core.results import InvestigationResult
 from backend.models import ApprovalChoice, ApprovalRecord, Incident, InvestigationReport
+from backend.models.approval_package import Level2ApprovalPackage, PackageDecisionChoice
 from backend.models.monitoring import DataMode, MonitoringSnapshot
 from backend.models.recommendation import RecommendationPlan
 from backend.monitoring import (
@@ -44,6 +55,7 @@ from frontend.components.charts import (
     render_evidence_steps_chart,
     render_latency_vs_baseline_chart,
     render_monitoring_metric_chart,
+    render_range_series_chart,
     render_severity_distribution_chart,
     render_timeline_scatter_chart,
 )
@@ -53,15 +65,18 @@ from frontend.theme import (
     custom_css,
     esc,
     get_palette,
+    hero_masthead_html,
     incident_flow_html,
     kpi_card_html,
     kpi_grid_html,
+    level2_section_card_html,
     live_error_highlight_html,
     normalize_theme,
+    prometheus_query_grid_html,
     requirement_chip_list_html,
+    safety_gate_banner_html,
     severity_badge_html,
     severity_color,
-    status_banner_html,
     status_color,
 )
 
@@ -120,7 +135,8 @@ def investigate_snapshot(
 
 
 def prometheus_mode() -> DataMode:
-    mode_value = os.environ.get("TRACE_PROMETHEUS_MODE", "LIVE")
+    raw_mode = os.environ.get("TRACE_PROMETHEUS_MODE")
+    mode_value = "LIVE" if (raw_mode is None or not raw_mode.strip()) else raw_mode.strip().upper()
     if mode_value not in {"LIVE", "SYNTHETIC"}:
         raise DashboardError(
             "TRACE_PROMETHEUS_MODE must be LIVE or SYNTHETIC; "
@@ -146,8 +162,9 @@ def replay_snapshot_path() -> Path:
 
 def prometheus_client() -> PrometheusClient:
     """Create the configured read-only local Prometheus client."""
+    configured_url = (os.environ.get("TRACE_PROMETHEUS_URL") or "").strip() or "http://127.0.0.1:9090"
     return PrometheusClient(
-        os.environ.get("TRACE_PROMETHEUS_URL", "http://127.0.0.1:9090"),
+        configured_url,
         mode=prometheus_mode(),
     )
 
@@ -203,6 +220,8 @@ def build_report_export(
 def _initialize_session_state() -> None:
     if "trace_approval_recorder" not in st.session_state:
         st.session_state.trace_approval_recorder = ApprovalRecorder()
+    if "trace_package_recorder" not in st.session_state:
+        st.session_state.trace_package_recorder = ApprovalPackageRecorder()
     if "trace_selected_bundle" not in st.session_state:
         st.session_state.trace_selected_bundle = None
     if "trace_monitoring_history" not in st.session_state:
@@ -212,11 +231,196 @@ def _initialize_session_state() -> None:
 
 
 def _clear_investigation_state(*, clear_monitoring_snapshot: bool = True) -> None:
-    keys = ["trace_incident", "trace_investigation", "trace_plan", "trace_error"]
+    keys = [
+        "trace_incident",
+        "trace_investigation",
+        "trace_plan",
+        "trace_error",
+        "trace_elapsed_ms",
+    ]
     if clear_monitoring_snapshot:
-        keys.append("trace_monitoring_snapshot")
+        keys.extend(
+            (
+                "trace_monitoring_snapshot",
+                "trace_prom_targets",
+                "trace_prom_metrics",
+                "trace_prom_range",
+                "trace_prom_health_cache",
+            )
+        )
     for key in keys:
         st.session_state.pop(key, None)
+
+
+_FIXED_PROMETHEUS_QUERIES: tuple[tuple[str, str], ...] = (
+    ("requests_5m", "increase(trace_demo_requests_total[5m])"),
+    ("failures_5m", "increase(trace_demo_request_failures_total[5m])"),
+    ("duration", "trace_demo_request_duration_seconds"),
+    ("duration_baseline", "trace_demo_request_duration_baseline_seconds"),
+    ("pipeline_success", "trace_demo_pipeline_success"),
+    ("records_processed_5m", "increase(trace_demo_records_processed_total[5m])"),
+    ("queue_depth", "trace_demo_queue_depth"),
+)
+
+
+def _prometheus_query_rows(snapshot: MonitoringSnapshot) -> list[tuple[str, str, str, str]]:
+    """Build honest per-query status rows directly from collected snapshot signals."""
+    by_name: dict[str, list[float]] = {}
+    for sig in snapshot.signals:
+        by_name.setdefault(sig.metric_name, []).append(float(sig.value))
+    rows: list[tuple[str, str, str, str]] = []
+    for name, query_desc in _FIXED_PROMETHEUS_QUERIES:
+        vals = by_name.get(name)
+        if not vals:
+            rows.append((name, "MISSING / STALE", "N/A", f"{query_desc} · no fresh sample"))
+        else:
+            agg = vals[0] if len(vals) == 1 else sum(vals)
+            if abs(agg) < 1e-9:
+                rows.append((name, "ZERO OBSERVED", "0", f"{query_desc} · {len(vals)} sample(s)"))
+            else:
+                rows.append(
+                    (
+                        name,
+                        "RETRIEVED",
+                        _format_num(agg, decimals=4 if name.startswith("duration") else 2),
+                        f"{query_desc} · {len(vals)} sample(s)",
+                    )
+                )
+    return rows
+
+
+def _list_replay_candidates(default_path: Path) -> list[Path]:
+    """Return safe, existing replay snapshot candidates (default first)."""
+    candidates: list[Path] = []
+    seen: set[Path] = set()
+    for path in (default_path,):
+        resolved = path.resolve(strict=False)
+        if resolved.is_file() and resolved not in seen:
+            seen.add(resolved)
+            candidates.append(resolved)
+    # Include any captured replay files under data/ or outputs/ when no explicit env override is active
+    if not (os.environ.get("TRACE_REPLAY_FILE") or "").strip():
+        for folder in (PROJECT_ROOT / "data", PROJECT_ROOT / "outputs"):
+            if not folder.is_dir():
+                continue
+            for item in sorted(folder.glob("*.json")):
+                if item.name.casefold().endswith("replay.json") or "replay" in item.name.casefold() or "capture" in item.name.casefold():
+                    resolved = item.resolve(strict=False)
+                    if resolved not in seen and item.is_file():
+                        seen.add(resolved)
+                        candidates.append(resolved)
+    return candidates
+
+
+def _render_prometheus_demo_guide() -> None:
+    with st.expander("Reproducible Prometheus Live Traffic & Demo Commands (PowerShell)", expanded=False):
+        st.caption(
+            "Run these commands in a separate Windows PowerShell window to start the local "
+            "Docker Compose demo stack, verify health and targets, generate real traffic & failures, "
+            "and collect metrics in TRACE."
+        )
+        st.code(
+            "# 1. Start demo-service + Prometheus on loopback\n"
+            "docker compose up --build -d\n\n"
+            "# 2. Verify Prometheus health and scrape targets\n"
+            "Invoke-WebRequest http://127.0.0.1:9090/-/healthy\n"
+            "Invoke-WebRequest http://127.0.0.1:9090/api/v1/targets\n\n"
+            "# 3. Generate normal traffic + an intentional demo failure + slow request\n"
+            'Invoke-WebRequest "http://127.0.0.1:8000/work?records=125"\n'
+            'Invoke-WebRequest "http://127.0.0.1:8000/work?records=50&delay_ms=250"\n'
+            'try { Invoke-WebRequest "http://127.0.0.1:8000/work?fail=1" } catch { $_.Exception.Response.StatusCode }\n'
+            "Start-Sleep -Seconds 12\n\n"
+            "# 4. Label demo telemetry honestly as SYNTHETIC (or LIVE for real telemetry)\n"
+            '$env:TRACE_PROMETHEUS_URL = "http://127.0.0.1:9090"\n'
+            '$env:TRACE_PROMETHEUS_MODE = "SYNTHETIC"\n\n'
+            "# 5. Optional: capture offline REPLAY snapshot from LIVE telemetry\n"
+            '# .\\.venv\\Scripts\\python.exe -m backend.cli capture-replay --output live-capture.json\n\n'
+            "# 6. Stop the local stack when finished\n"
+            "# docker compose down",
+            language="powershell",
+        )
+
+
+def _render_prometheus_diagnostics(
+    *,
+    connection_ok: bool | None,
+    targets: dict[str, object] | None,
+    metrics_info: dict[str, object] | None,
+    snapshot: MonitoringSnapshot | None,
+    has_investigation: bool,
+    theme: str,
+) -> None:
+    """Display the 5 distinct Prometheus health/readiness states honestly."""
+    palette = get_palette(theme)
+    endpoint_val = "REACHABLE" if connection_ok is True else "UNAVAILABLE" if connection_ok is False else "NOT CHECKED"
+    endpoint_acc = palette["emerald"] if connection_ok is True else palette["crimson"] if connection_ok is False else palette["slate"]
+
+    if targets is None:
+        target_val, target_sub, target_acc = "NOT CHECKED", "Run collection or diagnostics", palette["slate"]
+    elif not targets.get("available"):
+        target_val, target_sub, target_acc = "UNAVAILABLE", str(targets.get("message", ""))[:60], palette["crimson"]
+    else:
+        up_c = int(targets.get("up_count", 0))
+        dn_c = int(targets.get("down_count", 0))
+        target_val = f"{up_c} UP / {dn_c} DOWN"
+        target_sub = str(targets.get("message", ""))[:68]
+        target_acc = palette["emerald"] if (up_c > 0 and dn_c == 0) else palette["amber"] if up_c > 0 else palette["crimson"]
+
+    if metrics_info is None:
+        met_val, met_sub, met_acc = "NOT CHECKED", "Uses /api/v1/label/__name__/values", palette["slate"]
+    elif not metrics_info.get("available"):
+        met_val, met_sub, met_acc = "UNAVAILABLE", str(metrics_info.get("message", ""))[:60], palette["crimson"]
+    else:
+        present = list(metrics_info.get("present_metrics", []))
+        missing = list(metrics_info.get("missing_metrics", []))
+        total = int(metrics_info.get("total_metrics", 0))
+        met_val = f"{len(present)}/{len(present) + len(missing)} PRESENT"
+        met_sub = f"{total} total metric name(s) discovered"
+        met_acc = palette["emerald"] if (present and not missing) else palette["amber"] if present else palette["crimson"]
+
+    if snapshot is None:
+        coll_val, coll_sub, coll_acc = "PENDING", "Click Collect & Investigate", palette["slate"]
+    else:
+        coll_val = snapshot.status.upper()
+        coll_sub = f"{len(snapshot.signals)} signal(s) · {snapshot.queries_attempted} queries"
+        coll_acc = status_color(snapshot.status, theme)
+
+    if has_investigation:
+        ready_val, ready_sub, ready_acc = "READY / COMPLETE", "Evidence-grounded result active", palette["emerald"]
+    elif snapshot is not None and snapshot.signals:
+        ready_val, ready_sub, ready_acc = "READY", "Usable metric signals available", palette["cyan"]
+    else:
+        ready_val, ready_sub, ready_acc = "NOT READY", "No usable metric signals yet", palette["amber"]
+
+    st.markdown('<div class="trace-section-title">Prometheus 5-Stage Connectivity &amp; Readiness Diagnostics</div>', unsafe_allow_html=True)
+    st.markdown(
+        kpi_grid_html(
+            [
+                kpi_card_html("1. Endpoint Health", endpoint_val, "/-/healthy check only", accent=endpoint_acc),
+                kpi_card_html("2. Scrape Targets", target_val, target_sub, accent=target_acc),
+                kpi_card_html("3. Metric Discovery", met_val, met_sub, accent=met_acc),
+                kpi_card_html("4. Collection Status", coll_val, coll_sub, accent=coll_acc),
+            ],
+            columns=4,
+        ),
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        kpi_grid_html(
+            [
+                kpi_card_html("5. Investigation Readiness", ready_val, ready_sub, accent=ready_acc),
+            ],
+            columns=2,
+        ),
+        unsafe_allow_html=True,
+    )
+    if targets is not None and targets.get("targets"):
+        with st.expander("Inspect Active Scrape Targets (/api/v1/targets)", expanded=False):
+            st.dataframe(targets["targets"], width="stretch", hide_index=True)
+    if metrics_info is not None and metrics_info.get("available"):
+        missing_list = list(metrics_info.get("missing_metrics", []))
+        if missing_list:
+            st.warning("Missing expected TRACE metrics on endpoint: " + ", ".join(missing_list))
 
 
 def _record_monitoring_snapshot(snapshot: MonitoringSnapshot) -> None:
@@ -238,7 +442,7 @@ def _record_severity_history(investigation: InvestigationResult) -> None:
 
 def _selection_identity(data_source: str, active_mode: str) -> str:
     configured_source = (
-        os.environ.get("TRACE_PROMETHEUS_URL", "http://127.0.0.1:9090")
+        ((os.environ.get("TRACE_PROMETHEUS_URL") or "").strip() or "http://127.0.0.1:9090")
         if data_source == "PROMETHEUS"
         else os.environ.get("TRACE_REPLAY_FILE", "")
         if data_source == "REPLAY"
@@ -396,6 +600,11 @@ def _render_monitoring_snapshot(snapshot: MonitoringSnapshot, *, theme: str) -> 
     )
     for warning in snapshot.warnings:
         st.warning(redact_text(warning))
+    st.markdown('<div class="trace-section-title">Per-Query Prometheus Status (7 Fixed Read-Only Queries)</div>', unsafe_allow_html=True)
+    st.markdown(
+        prometheus_query_grid_html(_prometheus_query_rows(snapshot), theme=theme),
+        unsafe_allow_html=True,
+    )
     if snapshot.signals:
         st.dataframe(
             [
@@ -600,10 +809,53 @@ def _render_live_monitoring_tab(
 
     if len(active_history) == 1:
         st.caption(
-            "1 real snapshot collected in this session. Prometheus uses instant-vector GET queries "
-            "(`/api/v1/query`), so charts show the exact observed values honestly. Re-collect or "
-            "enable controlled polling to build multi-point session trends — no history is fabricated."
+            "1 real snapshot collected in this session. Prometheus instant-vector GET queries "
+            "(`/api/v1/query`) show exact observed values honestly. Re-collect, enable controlled "
+            "polling, or inspect 15-minute range series below — no history is fabricated."
         )
+
+    range_series: dict[str, list[dict[str, object]]] = st.session_state.get("trace_prom_range") or {}
+    if data_source == "PROMETHEUS" and range_series:
+        st.markdown('<div class="trace-section-title">Prometheus 15-Minute Range Series (/api/v1/query_range)</div>', unsafe_allow_html=True)
+        rg1, rg2 = st.columns(2, gap="medium")
+        with rg1:
+            render_range_series_chart(
+                range_series.get("requests_5m", []),
+                "Request Volume (15m Range)",
+                "Requests (5m window)",
+                palette["cyan"],
+                subtitle="increase(trace_demo_requests_total[5m])",
+                theme=theme,
+            )
+        with rg2:
+            render_range_series_chart(
+                range_series.get("failures_5m", []),
+                "Failure Count (15m Range)",
+                "Failures (5m window)",
+                palette["crimson"],
+                subtitle="increase(trace_demo_request_failures_total[5m])",
+                theme=theme,
+            )
+        rg3, rg4 = st.columns(2, gap="medium")
+        with rg3:
+            render_range_series_chart(
+                range_series.get("duration", []),
+                "Request Duration (15m Range)",
+                "Milliseconds (ms)",
+                palette["violet"],
+                subtitle="trace_demo_request_duration_seconds",
+                scale_factor=1000.0,
+                theme=theme,
+            )
+        with rg4:
+            render_range_series_chart(
+                range_series.get("queue_depth", []),
+                "Queue Depth (15m Range)",
+                "Active Requests",
+                palette["amber"],
+                subtitle="trace_demo_queue_depth",
+                theme=theme,
+            )
 
     # Consistent 3-row x 2-column monitoring chart grid
     st.markdown('<div class="trace-section-title">Row 1 · Traffic &amp; Reliability</div>', unsafe_allow_html=True)
@@ -1220,20 +1472,138 @@ def _render_recommendations(
     report: InvestigationReport,
     plan: RecommendationPlan,
     recorder: ApprovalRecorder,
+    *,
+    package: Level2ApprovalPackage,
+    package_recorder: ApprovalPackageRecorder,
+    theme: str = "dark",
 ) -> None:
+    palette = get_palette(theme)
     st.subheader("Recommendations and human approval")
     st.info(
         "A decision records a human choice only. It does not execute a fix, command, "
         "or remediation. Approval records are temporary and are lost when this app session ends."
     )
+
+    # Executive Level 2 Approval Package summary header
+    st.markdown(
+        '<div class="trace-section-title">Level 2 Structured Remediation &amp; Approval Package</div>',
+        unsafe_allow_html=True,
+    )
+    st.markdown(
+        kpi_grid_html(
+            [
+                kpi_card_html("Package ID", package.package_id[-14:], package.package_id, accent=palette["cyan"]),
+                kpi_card_html("Severity / Mode", package.severity_level, f"{package.data_mode} · {package.detection_status}", accent=severity_color(package.severity_level, theme)),
+                kpi_card_html("Root-Cause Finding", package.root_cause_assessment.upper(), package.root_cause_category, accent=status_color(package.root_cause_assessment, theme)),
+                kpi_card_html("Execution Policy", "BLOCKED", "Human decision only · read-only", accent=palette["emerald"]),
+            ],
+            columns=4,
+        ),
+        unsafe_allow_html=True,
+    )
+
+    # Package A & B overview cards
+    ab_col1, ab_col2 = st.columns(2, gap="medium")
+    with ab_col1:
+        st.markdown(
+            level2_section_card_html(
+                "A. Incident Context",
+                [
+                    f"Incident ID: {package.incident_id}",
+                    f"Investigation ID: {package.investigation_id}",
+                    f"Source: {package.monitoring_source}",
+                    f"Created: {package.created_at.isoformat()}",
+                    f"Summary: {package.incident_summary}",
+                ],
+                accent=palette["cyan"],
+                theme=theme,
+            ),
+            unsafe_allow_html=True,
+        )
+    with ab_col2:
+        b_items = [
+            f"Diagnosis: {package.diagnosis_status} ({package.root_cause_assessment})",
+            f"Components: {', '.join(package.affected_components) if package.affected_components else 'None reported'}",
+            f"Supporting evidence: {len(package.supporting_evidence_ids)} ref(s)",
+            f"Contradictory evidence: {len(package.contradictory_evidence_ids)} ref(s)",
+            f"Missing evidence items: {len(package.missing_evidence)}",
+        ]
+        st.markdown(
+            level2_section_card_html(
+                "B. Diagnosis & Evidence",
+                b_items,
+                accent=palette["indigo"],
+                theme=theme,
+            ),
+            unsafe_allow_html=True,
+        )
+
+    pkg_export_col1, pkg_export_col2, pkg_export_col3 = st.columns(3, gap="medium")
+    with pkg_export_col1:
+        st.download_button(
+            "Download Approval Package (JSON)",
+            data=package.model_dump_json(indent=2),
+            file_name=f"{package.package_id.lower()}.json",
+            mime="application/json",
+            key="download-level2-package-json",
+        )
+    with pkg_export_col2:
+        st.download_button(
+            "Download Approval Brief (Markdown)",
+            data=render_approval_package_markdown(package),
+            file_name=f"{package.package_id.lower()}.md",
+            mime="text/markdown",
+            key="download-level2-package-md",
+        )
+    with pkg_export_col3:
+        audit_payload = {
+            "package_id": package.package_id,
+            "incident_id": package.incident_id,
+            "investigation_id": package.investigation_id,
+            "read_only_guarantee": True,
+            "execution_blocked": True,
+            "stage6_approval_records": [
+                rec.model_dump(mode="json") for rec in approvals_for_plan(recorder, plan)
+            ],
+            "level2_governance_decisions": [
+                dec.model_dump(mode="json")
+                for dec in package_recorder.decisions_for(package.package_id)
+            ],
+        }
+        st.download_button(
+            "Download Approval Decisions (.json)",
+            data=json.dumps(audit_payload, indent=2),
+            file_name=f"{package.package_id.lower()}-decisions.json",
+            mime="application/json",
+            key="download-approval-decisions-json",
+        )
+
     existing_records = approvals_for_plan(recorder, plan)
 
     if not report.recommendation_plan.recommendations:
-        st.write("No recommendation is proposed for this investigation.")
+        st.success(
+            "No remediation proposal is required for this investigation "
+            "(e.g., healthy system or no actionable finding)."
+        )
         return
+
+    proposal_map = {prop.recommendation_id: prop for prop in package.proposals}
+    package_decisions = package_recorder.decisions_for(package.package_id)
 
     for recommendation in report.recommendation_plan.recommendations:
         st.markdown(f"#### {recommendation.title}")
+        prop = proposal_map.get(recommendation.recommendation_id)
+        if prop is not None:
+            st.markdown(
+                safety_gate_banner_html(
+                    approval_allowed=prop.approval_allowed,
+                    reason=prop.approval_blocked_reason,
+                    risk_level=prop.risk_impact.risk_level,
+                    theme=theme,
+                ),
+                unsafe_allow_html=True,
+            )
+
         st.write(recommendation.proposed_action)
         st.write(f"**Why:** {recommendation.rationale}")
         st.write(f"**Evidence basis:** {recommendation.basis}")
@@ -1241,6 +1611,119 @@ def _render_recommendations(
             ", ".join(recommendation.evidence_ids) or "None"
         ))
 
+        if prop is not None:
+            p1, p2 = st.columns(2, gap="medium")
+            with p1:
+                st.markdown(
+                    level2_section_card_html(
+                        "C. Target, Outcome & Preconditions",
+                        [
+                            f"Target component: {prop.target_component}",
+                            f"Expected outcome: {prop.expected_outcome}",
+                            *[f"Precondition: {item}" for item in prop.preconditions],
+                            f"Dependencies: {', '.join(prop.dependencies) if prop.dependencies else 'None recorded'}",
+                        ],
+                        accent=palette["blue"],
+                        theme=theme,
+                    ),
+                    unsafe_allow_html=True,
+                )
+            with p2:
+                st.markdown(
+                    level2_section_card_html(
+                        "D. Risk & Impact Assessment",
+                        [
+                            f"Risk level: {prop.risk_impact.risk_level.upper()}",
+                            f"Expected impact: {prop.risk_impact.expected_impact}",
+                            *[f"Risk: {item}" for item in prop.risk_impact.operational_risks],
+                            *[f"Side effect: {item}" for item in prop.risk_impact.potential_side_effects],
+                        ],
+                        accent=palette["amber"],
+                        theme=theme,
+                    ),
+                    unsafe_allow_html=True,
+                )
+            v1, v2 = st.columns(2, gap="medium")
+            with v1:
+                st.markdown(
+                    level2_section_card_html(
+                        "E1. Validation & Indicators",
+                        [
+                            *[f"Verify: {item}" for item in prop.validation_rollback.verification_steps],
+                            *[f"Success: {item}" for item in prop.validation_rollback.success_indicators],
+                            *[f"Failure: {item}" for item in prop.validation_rollback.failure_indicators],
+                        ],
+                        accent=palette["emerald"],
+                        theme=theme,
+                    ),
+                    unsafe_allow_html=True,
+                )
+            with v2:
+                st.markdown(
+                    level2_section_card_html(
+                        "E2. Rollback & Stop Conditions",
+                        [
+                            *[f"Rollback: {item}" for item in prop.validation_rollback.rollback_considerations],
+                            *[f"Do not proceed: {item}" for item in prop.validation_rollback.do_not_proceed_conditions],
+                        ],
+                        accent=palette["crimson"],
+                        theme=theme,
+                    ),
+                    unsafe_allow_html=True,
+                )
+
+            with st.expander(f"F. Level 2 Governance Decision (with Notes / Reason) — {recommendation.title}", expanded=False):
+                prior_pkg = [
+                    d for d in package_decisions if d.recommendation_id == recommendation.recommendation_id
+                ]
+                for d in prior_pkg:
+                    st.success(
+                        f"Level 2 decision recorded: **{d.decision}** by `{d.reviewer_id}` at "
+                        f"`{d.decided_at.isoformat()}` (ID `{d.decision_id}`)."
+                        + (f" Notes: {d.notes}" if d.notes else "")
+                    )
+                allowed_choices = (
+                    ("approved", "rejected", "request_further_investigation")
+                    if prop.approval_allowed
+                    else ("rejected", "request_further_investigation")
+                )
+                with st.form(key=f"l2pkg-{recommendation.recommendation_id}"):
+                    l2_choice = st.selectbox(
+                        "Governance decision",
+                        options=allowed_choices,
+                        format_func=lambda val: {
+                            "approved": "Approve (human-controlled next step)",
+                            "rejected": "Reject (reason required)",
+                            "request_further_investigation": "Request Further Investigation",
+                        }[val],
+                        key=f"l2-decision-{recommendation.recommendation_id}",
+                    )
+                    l2_reviewer = st.text_input(
+                        "Reviewer ID (Level 2)",
+                        key=f"l2-reviewer-{recommendation.recommendation_id}",
+                    )
+                    l2_notes = st.text_area(
+                        "Notes / rejection reason",
+                        placeholder="Required when rejecting; do not include secrets or credentials.",
+                        key=f"l2-notes-{recommendation.recommendation_id}",
+                    )
+                    l2_submit = st.form_submit_button("Record Level 2 Decision")
+                if l2_submit:
+                    try:
+                        package_recorder.record(
+                            package=package,
+                            recommendation_id=recommendation.recommendation_id,
+                            decision=cast(PackageDecisionChoice, l2_choice),
+                            reviewer_id=l2_reviewer,
+                            notes=l2_notes,
+                        )
+                    except ApprovalPackageError as exc:
+                        st.error(f"Level 2 decision was not recorded: {exc}")
+                    else:
+                        st.success("Level 2 human governance decision recorded; no action was executed.")
+                        st.rerun()
+
+        # Preserved Stage 6 decision recorder (exact widget keys & contract)
         prior = next(
             (
                 record for record in existing_records
@@ -1283,7 +1766,13 @@ def _render_recommendations(
                 st.rerun()
 
 
-def _render_report(report: InvestigationReport, report_json: str, *, theme: str) -> None:
+def _render_report(
+    report: InvestigationReport,
+    report_json: str,
+    *,
+    package: Level2ApprovalPackage,
+    theme: str,
+) -> None:
     palette = get_palette(theme)
     inv = report.investigation
     st.subheader("Structured JSON report")
@@ -1305,13 +1794,33 @@ def _render_report(report: InvestigationReport, report_json: str, *, theme: str)
         unsafe_allow_html=True,
     )
     st.json(report.model_dump(mode="json"))
-    st.download_button(
-        "Download JSON Report",
-        data=report_json,
-        file_name="trace-report.json",
-        mime="application/json",
-        key="download-trace-report",
-    )
+    dl1, dl2, dl3 = st.columns(3, gap="medium")
+    with dl1:
+        st.download_button(
+            "Download JSON Report",
+            data=report_json,
+            file_name="trace-report.json",
+            mime="application/json",
+            key="download-trace-report",
+        )
+    with dl2:
+        st.download_button(
+            "Download Full Brief (.md)",
+            data=render_investigation_report_markdown(report, package),
+            file_name="trace-report.md",
+            mime="text/markdown",
+            key="download-trace-report-md",
+        )
+    with dl3:
+        st.download_button(
+            "Download Level 2 Package (.json)",
+            data=package.model_dump_json(indent=2),
+            file_name="trace-approval-package.json",
+            mime="application/json",
+            key="download-report-level2-json",
+        )
+    with st.expander("Preview Level 2 Approval Package JSON", expanded=False):
+        st.json(package.model_dump(mode="json"))
 
 
 def _render_level1_matrix(*, theme: str) -> None:
@@ -1330,12 +1839,16 @@ def _render_level1_matrix(*, theme: str) -> None:
         ("12. Confidence & Uncertainty", "separate uncalibrated heuristics", True),
         ("13. Stop Criteria", "5 explicit bounded stop reasons", True),
         ("14. Reproducible Trace", "deterministic SHA-256 report ID", True),
-        ("15. Read-Only Operation", "no Level 2 remediation path", True),
+        ("15. Read-Only Operation", "execution blocked at every layer", True),
         ("16. Prompt-Injection Safety", "untrusted data, deterministic engine", True),
         ("17. Sensitive-Data Masking", "redaction.py central sanitization", True),
         ("18. Missing/Conflict Handling", "abstains instead of guessing", True),
         ("19. Multi-Scenario Reuse", "15 synthetic + Prometheus + Replay", True),
-        ("20. Clear Results & Export", "command center + v1.1 JSON report", True),
+        ("20. Clear Results & Export", "command center + v1.1 JSON & MD", True),
+        ("21. Level 2 Proposals", "risk, impact, side effects, preconditions", True),
+        ("22. Validation & Rollback", "success/fail indicators & stop rules", True),
+        ("23. Safety-Gated Approval", "blocks unsafe/insufficient approval", True),
+        ("24. Level 2 Governance Log", "approve / reject+reason / defer+notes", True),
     ]
     st.markdown(requirement_chip_list_html(capabilities, theme=theme), unsafe_allow_html=True)
 
@@ -1356,15 +1869,9 @@ def main() -> None:
         )
     active_theme = normalize_theme(theme_choice)
     palette = get_palette(active_theme)
-    st.markdown(custom_css(active_theme), unsafe_allow_html=True)
-
-    with head_left:
-        st.title("TRACE")
-        st.write("Trustworthy Root-cause Analysis & Change Evaluation")
-        st.caption(
-            "Read-only evidence · Data mode and source are displayed below · "
-            "Human approval records decisions only"
-        )
+    # Inject ONE authoritative stylesheet via st.html() (Streamlit routes style-only HTML
+    # to the dedicated event container, avoiding body Markdown wrappers and duplicate tags).
+    st.html(custom_css(active_theme))
 
     data_source = st.radio(
         "Monitoring data source",
@@ -1390,8 +1897,6 @@ def main() -> None:
         st.session_state.trace_monitoring_history = []
         st.session_state.trace_active_source_identity = identity
 
-    st.caption(f"Selected source: **{data_source}** · Active data mode: **{active_mode}**")
-
     connection_ok: bool | None = None
     connection_label = "Local Bundles"
     connection_color = palette["violet"]
@@ -1399,7 +1904,22 @@ def main() -> None:
     if data_source == "PROMETHEUS" and active_mode != "INVALID":
         try:
             client = prometheus_client()
-            connection = client.check_connection()
+            now_mono = time.monotonic()
+            cached = st.session_state.get("trace_prom_health_cache")
+            if (
+                isinstance(cached, dict)
+                and cached.get("identity") == identity
+                and (now_mono - float(cached.get("checked_mono", 0.0))) < 5.0
+                and cached.get("status") is not None
+            ):
+                connection = cached["status"]
+            else:
+                connection = client.check_connection()
+                st.session_state.trace_prom_health_cache = {
+                    "identity": identity,
+                    "checked_mono": now_mono,
+                    "status": connection,
+                }
         except (DashboardError, ValueError) as exc:
             connection_ok = False
             connection_label = "Config Error"
@@ -1443,9 +1963,6 @@ def main() -> None:
                     "REPLAY snapshot is not available: "
                     + redact_text(replay_path.name or "snapshot")
                 )
-    elif data_source == "SYNTHETIC":
-        st.caption("SYNTHETIC mode uses checked-in incident bundles; no live metrics are shown.")
-
     current_snapshot: MonitoringSnapshot | None = st.session_state.get("trace_monitoring_snapshot")
     current_inv: InvestigationResult | None = st.session_state.get("trace_investigation")
     last_collected = (
@@ -1459,13 +1976,17 @@ def main() -> None:
         else "IDLE / READY"
     )
     st.markdown(
-        status_banner_html(
+        hero_masthead_html(
+            tagline=(
+                "Evidence-grounded incident detection, adaptive read-only investigation, "
+                "causal diagnosis, and safety-gated Level 2 remediation approval."
+            ),
             data_source=data_source,
             active_mode=active_mode,
             connection_label=connection_label,
             connection_color=connection_color,
-            last_collected=last_collected,
             investigation_state=inv_state_label,
+            last_collected=last_collected,
             theme=active_theme,
         ),
         unsafe_allow_html=True,
@@ -1542,7 +2063,10 @@ def main() -> None:
                     st.session_state.trace_error = "Select a synthetic incident before investigating."
                 else:
                     try:
-                        incident, investigation, plan = investigate_bundle(selected)
+                        with st.spinner("Running bounded read-only investigation..."):
+                            t0 = time.perf_counter()
+                            incident, investigation, plan = investigate_bundle(selected)
+                            elapsed_ms = (time.perf_counter() - t0) * 1000.0
                     except (
                         DashboardError,
                         IncidentLoadError,
@@ -1560,27 +2084,61 @@ def main() -> None:
                         st.session_state.trace_incident = incident
                         st.session_state.trace_investigation = investigation
                         st.session_state.trace_plan = plan
+                        st.session_state.trace_elapsed_ms = elapsed_ms
                         _record_severity_history(investigation)
                         st.session_state.pop("trace_error", None)
                         st.success("Read-only investigation completed.")
         elif data_source == "PROMETHEUS":
-            if st.button(
-                "Collect & Investigate Prometheus",
-                key="trace-investigate-live",
-                disabled=active_mode == "INVALID",
-            ):
+            prom_btn_col1, prom_btn_col2 = st.columns([1.4, 1.2])
+            with prom_btn_col1:
+                collect_clicked = st.button(
+                    "Collect & Investigate Prometheus",
+                    key="trace-investigate-live",
+                    disabled=active_mode == "INVALID",
+                )
+            with prom_btn_col2:
+                diag_clicked = st.button(
+                    "Check Targets & Discover Metrics",
+                    key="trace-prom-diagnostics",
+                    disabled=active_mode == "INVALID",
+                )
+            if diag_clicked:
+                st.session_state.pop("trace_prom_health_cache", None)
+                try:
+                    with st.spinner("Checking Prometheus scrape targets and discovering metrics..."):
+                        diag_client = prometheus_client()
+                        st.session_state.trace_prom_targets = diag_client.check_targets()
+                        st.session_state.trace_prom_metrics = diag_client.discover_metrics()
+                except (DashboardError, PrometheusError, ValueError) as exc:
+                    st.error(f"Diagnostics failed safely: {exc}")
+            if collect_clicked:
                 _clear_investigation_state()
                 snapshot = None
                 try:
-                    snapshot = prometheus_client().collect()
-                    st.session_state.trace_monitoring_snapshot = snapshot
-                    _record_monitoring_snapshot(snapshot)
-                    if snapshot.status == "unavailable":
-                        raise DashboardError(
-                            "Prometheus returned no usable metrics. "
-                            + " ".join(snapshot.warnings)
-                        )
-                    incident, investigation, plan = investigate_snapshot(snapshot)
+                    with st.spinner("Collecting Prometheus metrics and running read-only investigation..."):
+                        t0 = time.perf_counter()
+                        prom_client = prometheus_client()
+                        snapshot = prom_client.collect()
+                        st.session_state.trace_monitoring_snapshot = snapshot
+                        _record_monitoring_snapshot(snapshot)
+                        st.session_state.pop("trace_prom_health_cache", None)
+                        if snapshot.status in {"connected", "partial"}:
+                            targets_info = prom_client.check_targets()
+                            metrics_info = prom_client.discover_metrics()
+                            st.session_state.trace_prom_targets = targets_info
+                            st.session_state.trace_prom_metrics = metrics_info
+                            if targets_info.get("available") and metrics_info.get("available"):
+                                st.session_state.trace_prom_range = prom_client.collect_range(
+                                    window_minutes=15,
+                                    step_seconds=15,
+                                )
+                        if snapshot.status == "unavailable":
+                            raise DashboardError(
+                                "Prometheus returned no usable metrics. "
+                                + " ".join(snapshot.warnings)
+                            )
+                        incident, investigation, plan = investigate_snapshot(snapshot)
+                        elapsed_ms = (time.perf_counter() - t0) * 1000.0
                 except ValidationError:
                     _clear_investigation_state(
                         clear_monitoring_snapshot=snapshot is None
@@ -1608,6 +2166,7 @@ def main() -> None:
                     st.session_state.trace_investigation = investigation
                     st.session_state.trace_plan = plan
                     st.session_state.trace_monitoring_snapshot = snapshot
+                    st.session_state.trace_elapsed_ms = elapsed_ms
                     _record_severity_history(investigation)
                     st.session_state.pop("trace_error", None)
                     collection_note = (
@@ -1619,7 +2178,31 @@ def main() -> None:
                         f"Read-only {snapshot.mode} Prometheus investigation completed"
                         f"{collection_note}."
                     )
+            _render_prometheus_diagnostics(
+                connection_ok=connection_ok,
+                targets=st.session_state.get("trace_prom_targets"),
+                metrics_info=st.session_state.get("trace_prom_metrics"),
+                snapshot=st.session_state.get("trace_monitoring_snapshot"),
+                has_investigation=st.session_state.get("trace_investigation") is not None,
+                theme=active_theme,
+            )
+            _render_prometheus_demo_guide()
         else:
+            default_replay = replay_snapshot_path()
+            candidates = _list_replay_candidates(default_replay)
+            selected_replay_path = default_replay
+            if len(candidates) > 1:
+                selected_replay_path = st.selectbox(
+                    "Replay snapshot scenario",
+                    options=candidates,
+                    format_func=lambda p: redact_text(p.name),
+                    key="trace_replay_select",
+                )
+            elif default_replay.is_file():
+                st.caption(
+                    f"Configured offline replay file: **{redact_text(default_replay.name)}** "
+                    "(override anytime with `TRACE_REPLAY_FILE`)."
+                )
             if st.button(
                 "Load & Investigate Replay",
                 key="trace-investigate-replay",
@@ -1627,10 +2210,13 @@ def main() -> None:
                 _clear_investigation_state()
                 snapshot = None
                 try:
-                    snapshot = load_replay_snapshot(replay_snapshot_path())
-                    st.session_state.trace_monitoring_snapshot = snapshot
-                    _record_monitoring_snapshot(snapshot)
-                    incident, investigation, plan = investigate_snapshot(snapshot)
+                    with st.spinner("Validating replay snapshot and running read-only investigation..."):
+                        t0 = time.perf_counter()
+                        snapshot = load_replay_snapshot(selected_replay_path)
+                        st.session_state.trace_monitoring_snapshot = snapshot
+                        _record_monitoring_snapshot(snapshot)
+                        incident, investigation, plan = investigate_snapshot(snapshot)
+                        elapsed_ms = (time.perf_counter() - t0) * 1000.0
                 except ValidationError:
                     _clear_investigation_state(
                         clear_monitoring_snapshot=snapshot is None
@@ -1657,6 +2243,7 @@ def main() -> None:
                     st.session_state.trace_investigation = investigation
                     st.session_state.trace_plan = plan
                     st.session_state.trace_monitoring_snapshot = snapshot
+                    st.session_state.trace_elapsed_ms = elapsed_ms
                     _record_severity_history(investigation)
                     st.session_state.pop("trace_error", None)
                     st.success("Read-only REPLAY investigation completed.")
@@ -1665,7 +2252,25 @@ def main() -> None:
             st.error(st.session_state.trace_error)
 
         active_inv: InvestigationResult | None = st.session_state.get("trace_investigation")
-        st.markdown('<div class="trace-section-title">Live Incident Lifecycle</div>', unsafe_allow_html=True)
+        active_plan: RecommendationPlan | None = st.session_state.get("trace_plan")
+        recorder_preview = st.session_state.trace_approval_recorder
+        pkg_recorder_preview = st.session_state.trace_package_recorder
+        approval_count_preview = (
+            len(approvals_for_plan(recorder_preview, active_plan))
+            if active_plan is not None
+            else 0
+        )
+        proposal_count_preview = len(active_plan.recommendations) if active_plan is not None else 0
+        approval_blocked_preview = bool(
+            active_inv is not None
+            and proposal_count_preview > 0
+            and (
+                active_inv.classification.state in {"unknown", "ambiguous"}
+                or active_inv.diagnosis.status in {"inconclusive", "conflicting"}
+            )
+        )
+
+        st.markdown('<div class="trace-section-title">Live 6-Stage Investigation Workflow</div>', unsafe_allow_html=True)
         st.markdown(
             incident_flow_html(
                 detection_status=active_inv.detection.status if (active_inv and active_inv.detection) else None,
@@ -1673,6 +2278,46 @@ def main() -> None:
                 step_count=len(active_inv.investigation_plan.steps) if (active_inv and active_inv.investigation_plan) else 0,
                 evidence_count=active_inv.investigation_plan.evidence_record_count if (active_inv and active_inv.investigation_plan) else 0,
                 root_cause_assessment=active_inv.causal_analysis.root_cause.assessment if (active_inv and active_inv.causal_analysis) else None,
+                proposal_count=proposal_count_preview,
+                approval_count=approval_count_preview
+                + len(
+                    [
+                        d
+                        for d in pkg_recorder_preview.decisions
+                        if active_inv is not None and d.incident_id == active_inv.incident_id
+                    ]
+                ),
+                approval_blocked=approval_blocked_preview,
+            ),
+            unsafe_allow_html=True,
+        )
+
+        # Truthful platform & session accountability strip
+        elapsed_ms_val = st.session_state.get("trace_elapsed_ms")
+        tool_steps_val = (
+            len(active_inv.investigation_plan.steps)
+            if (active_inv is not None and active_inv.investigation_plan is not None)
+            else 0
+        )
+        st.markdown(
+            kpi_grid_html(
+                [
+                    kpi_card_html("Synthetic Scenarios", str(len(bundles)), "Validated local bundles", accent=palette["violet"]),
+                    kpi_card_html("Read-Only Tools", "6", "Allowlisted · zero write paths", accent=palette["emerald"]),
+                    kpi_card_html(
+                        "Engine Usage",
+                        "0 LLM / 0 tok",
+                        f"Deterministic · {tool_steps_val} tool call(s)",
+                        accent=palette["cyan"],
+                    ),
+                    kpi_card_html(
+                        "Last Run Time",
+                        f"{elapsed_ms_val:.1f} ms" if elapsed_ms_val is not None else "Ready",
+                        f"Source: {data_source} ({active_mode})",
+                        accent=palette["blue"],
+                    ),
+                ],
+                columns=4,
             ),
             unsafe_allow_html=True,
         )
@@ -1718,7 +2363,7 @@ def main() -> None:
                 unsafe_allow_html=True,
             )
 
-        with st.expander("Level 1 Hackathon Capability Matrix (20 implemented requirements)", expanded=False):
+        with st.expander("Platform Capability Matrix (24 implemented controls)", expanded=False):
             st.caption("Implementation inventory, not a live service-health or readiness check.")
             _render_level1_matrix(theme=active_theme)
 
@@ -1760,10 +2405,16 @@ def main() -> None:
         return
 
     recorder = st.session_state.trace_approval_recorder
+    package_recorder = st.session_state.trace_package_recorder
     approval_records = approvals_for_plan(recorder, plan)
     try:
         report, report_json = build_report_export(investigation, approval_records)
-    except (ReportBuildError, ValidationError):
+        base_package = build_approval_package(report)
+        level2_package = build_approval_package(
+            report,
+            decisions=package_recorder.decisions_for(base_package.package_id),
+        )
+    except (ReportBuildError, ApprovalPackageError, ValidationError):
         with investigation_tab:
             st.header("Investigation results")
             st.error("A safe, validated dashboard report could not be produced.")
@@ -1803,9 +2454,21 @@ def main() -> None:
     with timeline_tab:
         _render_timeline_tab(report, theme=active_theme)
     with approval_tab:
-        _render_recommendations(report, plan, recorder)
+        _render_recommendations(
+            report,
+            plan,
+            recorder,
+            package=level2_package,
+            package_recorder=package_recorder,
+            theme=active_theme,
+        )
     with report_tab:
-        _render_report(report, report_json, theme=active_theme)
+        _render_report(
+            report,
+            report_json,
+            package=level2_package,
+            theme=active_theme,
+        )
 
 
 if __name__ == "__main__":

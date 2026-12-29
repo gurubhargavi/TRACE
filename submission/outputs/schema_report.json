@@ -1,0 +1,179 @@
+{
+  "report_version": "1.0",
+  "incident_id": "INC-SCHEMA-001",
+  "investigation": {
+    "incident_id": "INC-SCHEMA-001",
+    "classification": {
+      "incident_id": "INC-SCHEMA-001",
+      "state": "classified",
+      "category": "schema_mismatch",
+      "candidates": [
+        "schema_mismatch"
+      ],
+      "signals": [
+        {
+          "evidence_id": "EV-SCHEMA-001",
+          "category": "schema_mismatch",
+          "rule_id": "schema_change_or_missing_field",
+          "polarity": "supporting",
+          "description": "Evidence records a missing or changed schema field."
+        },
+        {
+          "evidence_id": "EV-SCHEMA-002",
+          "category": "schema_mismatch",
+          "rule_id": "schema_change_or_missing_field",
+          "polarity": "supporting",
+          "description": "Evidence records a missing or changed schema field."
+        }
+      ],
+      "uncertainties": []
+    },
+    "hypotheses": [
+      {
+        "hypothesis_id": "HYP-schema_mismatch",
+        "category": "schema_mismatch",
+        "statement": "A schema or column mismatch may explain the reported pipeline failure.",
+        "assessment": "supported",
+        "supporting_evidence_ids": [
+          "EV-SCHEMA-001",
+          "EV-SCHEMA-002"
+        ],
+        "contrary_evidence_ids": [],
+        "explanation": "The linked records match the category rule; this supports plausibility, not proof of cause."
+      }
+    ],
+    "diagnosis": {
+      "status": "evidence_consistent",
+      "summary": "Evidence is consistent with a possible schema mismatch; this does not prove causation.",
+      "hypothesis_ids": [
+        "HYP-schema_mismatch"
+      ],
+      "evidence_ids": [
+        "EV-SCHEMA-001",
+        "EV-SCHEMA-002"
+      ],
+      "uncertainties": [
+        "Rule matches describe evidence patterns and do not establish causal proof."
+      ]
+    },
+    "tool_results": [
+      {
+        "tool_name": "code_history.inspect",
+        "incident_id": "INC-SCHEMA-001",
+        "evidence": [],
+        "observations": []
+      },
+      {
+        "tool_name": "config_history.compare",
+        "incident_id": "INC-SCHEMA-001",
+        "evidence": [],
+        "observations": []
+      },
+      {
+        "tool_name": "dependencies.inspect",
+        "incident_id": "INC-SCHEMA-001",
+        "evidence": [
+          {
+            "evidence_id": "EV-SCHEMA-002",
+            "evidence_type": "metadata",
+            "timestamp": "2026-12-23T08:55:00Z",
+            "source": "synthetic-schema-snapshot",
+            "excerpt": "{\"current_columns\": [\"shipment_status\", \"parcel_id\"], \"previous_columns\": [\"delivery_status\", \"parcel_id\"]}",
+            "trust_level": "untrusted"
+          }
+        ],
+        "observations": []
+      },
+      {
+        "tool_name": "logs.search",
+        "incident_id": "INC-SCHEMA-001",
+        "evidence": [
+          {
+            "evidence_id": "EV-SCHEMA-001",
+            "evidence_type": "log",
+            "timestamp": "2026-12-23T09:01:00Z",
+            "source": "parcel-etl.log",
+            "excerpt": "ERROR: column delivery_status was not found",
+            "trust_level": "untrusted"
+          }
+        ],
+        "observations": [
+          {
+            "evidence_id": "EV-SCHEMA-001",
+            "kind": "error_signal",
+            "description": "Log content contains an error or failure marker."
+          }
+        ]
+      },
+      {
+        "tool_name": "metadata.compare",
+        "incident_id": "INC-SCHEMA-001",
+        "evidence": [
+          {
+            "evidence_id": "EV-SCHEMA-002",
+            "evidence_type": "metadata",
+            "timestamp": "2026-12-23T08:55:00Z",
+            "source": "synthetic-schema-snapshot",
+            "excerpt": "{\"current_columns\": [\"shipment_status\", \"parcel_id\"], \"previous_columns\": [\"delivery_status\", \"parcel_id\"]}",
+            "trust_level": "untrusted"
+          }
+        ],
+        "observations": [
+          {
+            "evidence_id": "EV-SCHEMA-002",
+            "kind": "schema_difference",
+            "description": "Schema columns added: shipment_status; removed: delivery_status."
+          }
+        ]
+      },
+      {
+        "tool_name": "metrics.inspect",
+        "incident_id": "INC-SCHEMA-001",
+        "evidence": [],
+        "observations": []
+      }
+    ]
+  },
+  "recommendation_plan": {
+    "incident_id": "INC-SCHEMA-001",
+    "classification_state": "classified",
+    "category": "schema_mismatch",
+    "source_evidence_ids": [
+      "EV-SCHEMA-001",
+      "EV-SCHEMA-002"
+    ],
+    "recommendations": [
+      {
+        "recommendation_id": "REC-36701d4e6740f4b7472896b5a2dce89dae37f7fabcd325a911e0212402de6148",
+        "incident_id": "INC-SCHEMA-001",
+        "category": "schema_mismatch",
+        "title": "Review the schema contract",
+        "proposed_action": "Compare the recorded schemas with the expected pipeline contract and verify any mismatch with a synthetic test.",
+        "rationale": "The classifier found a schema-mismatch signal in the referenced evidence.",
+        "basis": "evidence_supported",
+        "evidence_ids": [
+          "EV-SCHEMA-001",
+          "EV-SCHEMA-002"
+        ],
+        "requires_human_approval": true,
+        "status": "proposed"
+      },
+      {
+        "recommendation_id": "REC-d23de3f7a82e36e31e7adf0b1bd564a96dc9d5d6bab2d876ea17a5bb0547adc6",
+        "incident_id": "INC-SCHEMA-001",
+        "category": "schema_mismatch",
+        "title": "Validate a proposed mapping",
+        "proposed_action": "Draft a reviewed field mapping or contract adjustment and test it against synthetic fixtures before any separate deployment decision.",
+        "rationale": "A synthetic test can check a proposed schema adjustment without changing the source data.",
+        "basis": "evidence_supported",
+        "evidence_ids": [
+          "EV-SCHEMA-001",
+          "EV-SCHEMA-002"
+        ],
+        "requires_human_approval": true,
+        "status": "proposed"
+      }
+    ]
+  },
+  "approval_records": []
+}

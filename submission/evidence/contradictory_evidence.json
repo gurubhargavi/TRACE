@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-CONFLICT-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T11:00:00Z",
+  "symptom": "The incident report says the batch failed, but a metric reports successful completion.",
+  "pipeline": "reconciliation-job",
+  "status": "UNKNOWN",
+  "evidence": [
+    {
+      "evidence_id": "EV-CONFLICT-001",
+      "type": "log",
+      "timestamp": "2026-12-23T10:59:58Z",
+      "content": "ERROR: batch ended with failure status",
+      "source": "reconciliation-job.log"
+    },
+    {
+      "evidence_id": "EV-CONFLICT-002",
+      "type": "metric",
+      "timestamp": "2026-12-23T11:00:00Z",
+      "content": {
+        "completed_runs": 1,
+        "failed_runs": 0
+      },
+      "source": "synthetic-run-metrics"
+    }
+  ]
+}

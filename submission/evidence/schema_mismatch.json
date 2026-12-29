@@ -1,0 +1,27 @@
+{
+  "incident_id": "INC-SCHEMA-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T09:00:00Z",
+  "symptom": "The parcel pipeline reports a missing status column.",
+  "pipeline": "parcel-etl",
+  "status": "FAILED",
+  "evidence": [
+    {
+      "evidence_id": "EV-SCHEMA-001",
+      "type": "log",
+      "timestamp": "2026-12-23T09:01:00Z",
+      "content": "ERROR: column delivery_status was not found",
+      "source": "parcel-etl.log"
+    },
+    {
+      "evidence_id": "EV-SCHEMA-002",
+      "type": "metadata",
+      "timestamp": "2026-12-23T08:55:00Z",
+      "content": {
+        "previous_columns": ["delivery_status", "parcel_id"],
+        "current_columns": ["shipment_status", "parcel_id"]
+      },
+      "source": "synthetic-schema-snapshot"
+    }
+  ]
+}

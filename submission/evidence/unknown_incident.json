@@ -1,0 +1,17 @@
+{
+  "incident_id": "INC-UNKNOWN-001",
+  "source": "synthetic-hackathon-data",
+  "timestamp": "2026-12-23T11:20:00Z",
+  "symptom": "An unfamiliar component emitted an isolated warning with no known impact.",
+  "pipeline": "unmapped-component",
+  "status": "UNKNOWN",
+  "evidence": [
+    {
+      "evidence_id": "EV-UNKNOWN-001",
+      "type": "log",
+      "timestamp": "2026-12-23T11:20:03Z",
+      "content": "WARN: component reported an unrecognized event code",
+      "source": "unmapped-component.log"
+    }
+  ]
+}

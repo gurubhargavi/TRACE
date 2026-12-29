@@ -411,7 +411,7 @@ def render_dependency_graph_3d(
 <div style="height:{empty_h - 12}px;display:flex;flex-direction:column;
   align-items:center;justify-content:center;text-align:center;padding:24px;
   background:{tk['viewport_bg']};border:1px solid {tk['shell_border']};border-radius:14px;
-  font-family:-apple-system,BlinkMacSystemFont,'Segoe UI',Roboto,sans-serif;color:{tk['text_primary']};
+  font-family:'Inter','Segoe UI',Arial,sans-serif;color:{tk['text_primary']};
   box-shadow:{tk['shadow']};">
   <div style="width:44px;height:44px;border-radius:12px;margin-bottom:12px;
     border:1px solid {tk['btn_hover_border']};background:{tk['btn_active_bg']};
@@ -438,12 +438,15 @@ def render_dependency_graph_3d(
 <html lang="en">
 <head>
 <meta charset="utf-8" />
+<link rel="preconnect" href="https://fonts.googleapis.com" />
+<link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&family=JetBrains+Mono:wght@400;500;600;700&display=swap" />
 <style>
   * {{ box-sizing: border-box; margin: 0; padding: 0; }}
   body {{
     background: transparent;
     color: {tk['text_primary']};
-    font-family: -apple-system, BlinkMacSystemFont, "Segoe UI Variable", "Segoe UI", Roboto, sans-serif;
+    font-family: "Inter", "Segoe UI", Arial, sans-serif;
     overflow: hidden;
   }}
   .shell {{
@@ -633,10 +636,10 @@ def render_dependency_graph_3d(
     border: 1px solid {tk['box_border']};
     margin-top: 6px;
   }}
-  .ev-id {{ font-family: "Cascadia Code", Consolas, monospace; font-size: 10.5px; color: {tk['ev_id']}; font-weight: 600; }}
+  .ev-id {{ font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace; font-size: 10.5px; color: {tk['ev_id']}; font-weight: 600; }}
   .ev-meta {{ font-size: 10px; color: {tk['text_mut']}; margin-top: 2px; }}
   .ev-excerpt {{
-    font-family: "Cascadia Code", Consolas, monospace;
+    font-family: "JetBrains Mono", "Cascadia Code", Consolas, monospace;
     font-size: 10px;
     color: {tk['text_sec']};
     margin-top: 4px;
@@ -899,7 +902,7 @@ def render_dependency_graph_3d(
   }}
 
   function layoutLabels(projectedList, w, h) {{
-    ctx.font = "600 11.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+    ctx.font = "600 11.5px Inter, 'Segoe UI', Arial, sans-serif";
     const boxes = projectedList.map(item => {{
       const text = item.node.label.length > 34 ? item.node.label.slice(0, 31) + "..." : item.node.label;
       const tw = ctx.measureText(text).width;
@@ -1082,7 +1085,7 @@ def render_dependency_graph_3d(
 
       // Subtle inner status tag for single-node clarity
       if (isSingle && n.severity) {{
-        ctx.font = "700 9.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif";
+        ctx.font = "700 9.5px Inter, 'Segoe UI', Arial, sans-serif";
         ctx.fillStyle = "#ffffff";
         ctx.textAlign = "center";
         ctx.textBaseline = "middle";
@@ -1097,7 +1100,7 @@ def render_dependency_graph_3d(
       const n = box.item.node;
       const isSelected = n.id === selectedId;
       ctx.save();
-      ctx.font = `${{isSelected ? 700 : 600}} 11.5px -apple-system, BlinkMacSystemFont, Segoe UI, sans-serif`;
+      ctx.font = `${{isSelected ? 700 : 600}} 11.5px Inter, 'Segoe UI', Arial, sans-serif`;
       ctx.fillStyle = TK.label_bg;
       ctx.strokeStyle = isSelected ? n.color : TK.label_border;
       ctx.lineWidth = isSelected ? 1.4 : 1;

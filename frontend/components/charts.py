@@ -62,13 +62,20 @@ def _style_chart(chart: Any, *, height: int = _UNIFORM_CHART_HEIGHT, theme: str 
         legend_label = "#e2e8f0"
         legend_title = "#94a3b8"
         view_stroke = "rgba(148, 163, 184, 0.14)"
+    chart_font = "Inter, Segoe UI, Arial, sans-serif"
     return (
         chart.properties(height=height, width="container")
-        .configure(background=bg, padding={"left": 10, "right": 14, "top": 12, "bottom": 10})
+        .configure(
+            font=chart_font,
+            background=bg,
+            padding={"left": 10, "right": 14, "top": 12, "bottom": 10},
+        )
         .configure_view(stroke=view_stroke, strokeWidth=1)
         .configure_axis(
             labelColor=axis_label,
             titleColor=axis_title,
+            labelFont=chart_font,
+            titleFont=chart_font,
             gridColor=grid_color,
             domainColor=domain_color,
             tickColor=domain_color,
@@ -80,12 +87,16 @@ def _style_chart(chart: Any, *, height: int = _UNIFORM_CHART_HEIGHT, theme: str 
         .configure_legend(
             labelColor=legend_label,
             titleColor=legend_title,
+            labelFont=chart_font,
+            titleFont=chart_font,
             orient="top",
             direction="horizontal",
             labelFontSize=11,
             symbolSize=90,
             padding=4,
         )
+        .configure_title(font=chart_font)
+        .configure_text(font=chart_font)
     )
 
 
@@ -842,3 +853,56 @@ def render_timeline_scatter_chart(
         st.caption(
             f"{missing_count} event(s) had missing timestamps and are excluded from the chronological axis."
         )
+
+
+def render_range_series_chart(
+    series: list[dict[str, Any]],
+    title: str,
+    y_title: str,
+    color: str,
+    *,
+    subtitle: str = "",
+    scale_factor: float = 1.0,
+    height: int = _UNIFORM_CHART_HEIGHT,
+    theme: str = "dark",
+) -> None:
+    """Render a real Prometheus /api/v1/query_range time series."""
+    palette = get_palette(theme)
+    if not series:
+        _render_missing_card(title, subtitle or y_title, theme=theme)
+        return
+    rows = [
+        {"timestamp": str(pt["timestamp"]), "value": float(pt["value"]) * scale_factor}
+        for pt in series
+    ]
+    latest = rows[-1]["value"]
+    st.markdown(
+        chart_header_html(
+            title,
+            f"{subtitle} · {len(rows)} real range point(s) · Latest: {latest:,.3g}"
+            if subtitle
+            else f"{len(rows)} real range point(s) · Latest: {latest:,.3g}",
+            status_label="Prometheus Range",
+            status_hex=palette["emerald"],
+            theme=theme,
+        ),
+        unsafe_allow_html=True,
+    )
+    if not _HAS_ALTAIR:
+        st.line_chart({r["timestamp"]: r["value"] for r in rows})
+        return
+    source = alt.Data(values=rows)
+    base = alt.Chart(source).encode(
+        x=alt.X("timestamp:T", title="Timestamp (UTC)", axis=alt.Axis(format="%H:%M:%S")),
+        tooltip=[
+            alt.Tooltip("timestamp:T", title="Time (UTC)", format="%Y-%m-%d %H:%M:%S UTC"),
+            alt.Tooltip("value:Q", title=y_title, format=",.3f"),
+        ],
+    )
+    area = base.mark_area(opacity=0.16, color=color, line=False).encode(
+        y=alt.Y("value:Q", title=y_title, scale=alt.Scale(zero=True, nice=True))
+    )
+    line = base.mark_line(color=color, strokeWidth=2.4, interpolate="monotone").encode(
+        y=alt.Y("value:Q", title=y_title, scale=alt.Scale(zero=True, nice=True))
+    )
+    st.altair_chart(_style_chart(area + line, height=height, theme=theme), width="stretch")

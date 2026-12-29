@@ -1,0 +1,98 @@
+{
+  "mode": "REPLAY",
+  "status": "connected",
+  "source": "Prometheus http://127.0.0.1:9090",
+  "collected_at": "2026-12-24T08:15:58.006217Z",
+  "signals": [
+    {
+      "metric_name": "requests_5m",
+      "value": 0.0,
+      "labels": {
+        "instance": "demo-service:8000",
+        "job": "trace-demo"
+      },
+      "timestamp": "2026-12-24T08:15:58.093000Z",
+      "collected_at": "2026-12-24T08:15:58.006217Z",
+      "source": "Prometheus http://127.0.0.1:9090",
+      "mode": "REPLAY"
+    },
+    {
+      "metric_name": "failures_5m",
+      "value": 0.0,
+      "labels": {
+        "instance": "demo-service:8000",
+        "job": "trace-demo"
+      },
+      "timestamp": "2026-12-24T08:15:58.123000Z",
+      "collected_at": "2026-12-24T08:15:58.006217Z",
+      "source": "Prometheus http://127.0.0.1:9090",
+      "mode": "REPLAY"
+    },
+    {
+      "metric_name": "duration",
+      "value": 0.0,
+      "labels": {
+        "__name__": "trace_demo_request_duration_seconds",
+        "instance": "demo-service:8000",
+        "job": "trace-demo"
+      },
+      "timestamp": "2026-12-24T08:15:58.129000Z",
+      "collected_at": "2026-12-24T08:15:58.006217Z",
+      "source": "Prometheus http://127.0.0.1:9090",
+      "mode": "REPLAY"
+    },
+    {
+      "metric_name": "duration_baseline",
+      "value": 0.0,
+      "labels": {
+        "__name__": "trace_demo_request_duration_baseline_seconds",
+        "instance": "demo-service:8000",
+        "job": "trace-demo"
+      },
+      "timestamp": "2026-12-24T08:15:58.148000Z",
+      "collected_at": "2026-12-24T08:15:58.006217Z",
+      "source": "Prometheus http://127.0.0.1:9090",
+      "mode": "REPLAY"
+    },
+    {
+      "metric_name": "pipeline_success",
+      "value": 1.0,
+      "labels": {
+        "__name__": "trace_demo_pipeline_success",
+        "instance": "demo-service:8000",
+        "job": "trace-demo"
+      },
+      "timestamp": "2026-12-24T08:15:58.162000Z",
+      "collected_at": "2026-12-24T08:15:58.006217Z",
+      "source": "Prometheus http://127.0.0.1:9090",
+      "mode": "REPLAY"
+    },
+    {
+      "metric_name": "records_processed_5m",
+      "value": 0.0,
+      "labels": {
+        "instance": "demo-service:8000",
+        "job": "trace-demo"
+      },
+      "timestamp": "2026-12-24T08:15:58.165000Z",
+      "collected_at": "2026-12-24T08:15:58.006217Z",
+      "source": "Prometheus http://127.0.0.1:9090",
+      "mode": "REPLAY"
+    },
+    {
+      "metric_name": "queue_depth",
+      "value": 0.0,
+      "labels": {
+        "__name__": "trace_demo_queue_depth",
+        "instance": "demo-service:8000",
+        "job": "trace-demo"
+      },
+      "timestamp": "2026-12-24T08:15:58.169000Z",
+      "collected_at": "2026-12-24T08:15:58.006217Z",
+      "source": "Prometheus http://127.0.0.1:9090",
+      "mode": "REPLAY"
+    }
+  ],
+  "warnings": [],
+  "queries_attempted": 7
+}

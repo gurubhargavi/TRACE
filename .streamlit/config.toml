@@ -1,10 +1,33 @@
 [theme]
 base = "dark"
 primaryColor = "#22d3ee"
-backgroundColor = "#060b16"
-secondaryBackgroundColor = "#0d1526"
-textColor = "#e6edf7"
-font = "sans serif"
+backgroundColor = "#040812"
+secondaryBackgroundColor = "#0b1325"
+textColor = "#edf2fa"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+baseFontSize = 16
+baseFontWeight = 400
+headingFontWeights = [800, 700, 600, 600, 600, 600]
+
+[theme.dark]
+primaryColor = "#22d3ee"
+backgroundColor = "#040812"
+secondaryBackgroundColor = "#0b1325"
+textColor = "#edf2fa"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap"
+
+[theme.light]
+primaryColor = "#0284c7"
+backgroundColor = "#f3f6fb"
+secondaryBackgroundColor = "#ffffff"
+textColor = "#0f172a"
+font = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+headingFont = "Inter:https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700;800&display=swap"
+codeFont = "'JetBrains Mono':https://fonts.googleapis.com/css2?family=JetBrains+Mono:wght@400;500;600;700&display=swap"
 
 [client]
 toolbarMode = "minimal"

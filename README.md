@@ -18,6 +18,9 @@ TRACE provides:
 - Constructing evidence-linked timelines, dependency relationships, and
   cautious causal findings.
 - Producing evidence-backed diagnoses and remediation recommendations.
+- Building Level 2 structured remediation & approval packages (risk, impact,
+  validation, rollback, do-not-proceed conditions, and safety-gated approvals)
+  as an additive layer with JSON and Markdown exports.
 - Recording human approval decisions without executing remediation.
 - Running investigations from the command line and exporting JSON reports.
 - Providing a Streamlit dashboard for SYNTHETIC, PROMETHEUS, and REPLAY
@@ -238,6 +241,15 @@ only records the decision: it has no remediation or evidence-tool execution
 path. Decision records are in memory and are lost when the process exits.
 See [`docs/RECOMMENDATIONS_AND_APPROVAL.md`](./docs/RECOMMENDATIONS_AND_APPROVAL.md)
 for details and a usage example.
+
+Additional hackathon documentation:
+
+- [`docs/TECHNICAL_DESIGN.md`](./docs/TECHNICAL_DESIGN.md) — architecture,
+  Level 1 + Level 2 design, security, evaluation, and limitations
+- [`docs/DEMO_GUIDE.md`](./docs/DEMO_GUIDE.md) — reproducible 13-step Windows
+  PowerShell demo sequence for SYNTHETIC, PROMETHEUS, and REPLAY modes
+- [`docs/USAGE_DECLARATION.md`](./docs/USAGE_DECLARATION.md) — actual runtime
+  model/token/tool usage (0 LLM calls / 0 tokens), dependencies, and licenses
 
 Investigation result masking now runs before returning engine output and before
 reporting or persistence. It covers common credential assignments, provider

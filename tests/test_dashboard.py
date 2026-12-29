@@ -253,9 +253,10 @@ class DashboardIntegrationTests(unittest.TestCase):
             ):
                 at = AppTest.from_file(str(APP_PATH)).run()
                 at.radio(key="trace-data-source").set_value("PROMETHEUS").run()
-                self.assertTrue(
-                    any("Active data mode: **LIVE**" in item.value for item in at.caption)
+                rendered = " ".join(
+                    str(item.value) for item in (*at.markdown, *at.text, *at.caption)
                 )
+                self.assertIn("MODE LIVE", rendered)
                 live_button = at.button(key="trace-investigate-live")
                 self.assertFalse(live_button.disabled)
                 live_button.click().run()
@@ -435,7 +436,10 @@ class DashboardIntegrationTests(unittest.TestCase):
         at = AppTest.from_file(str(APP_PATH)).run()
 
         self.assertFalse(at.exception)
-        self.assertEqual(at.title[0].value, "TRACE")
+        rendered_initial = " ".join(
+            str(item.value) for item in (*at.markdown, *at.text, *at.caption)
+        )
+        self.assertIn("TRACE", rendered_initial)
         self.assertIn("Select a synthetic incident bundle", at.info[0].value)
         self.assertIn(
             "schema_mismatch.json",

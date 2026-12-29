@@ -68,12 +68,37 @@ _QUERIES = {
 }
 
 
+_RANGE_QUERIES = {
+    "requests_5m": "increase(trace_demo_requests_total[5m])",
+    "failures_5m": "increase(trace_demo_request_failures_total[5m])",
+    "duration": "trace_demo_request_duration_seconds",
+    "duration_baseline": "trace_demo_request_duration_baseline_seconds",
+    "pipeline_success": "trace_demo_pipeline_success",
+    "records_processed_5m": "increase(trace_demo_records_processed_total[5m])",
+    "queue_depth": "trace_demo_queue_depth",
+}
+
+_EXPECTED_RAW_METRICS = (
+    "trace_demo_requests_total",
+    "trace_demo_request_failures_total",
+    "trace_demo_request_duration_seconds",
+    "trace_demo_request_duration_baseline_seconds",
+    "trace_demo_pipeline_success",
+    "trace_demo_records_processed_total",
+    "trace_demo_queue_depth",
+)
+
+
 class PrometheusError(RuntimeError):
     """Base error for safe Prometheus read operations."""
 
 
 class PrometheusUnavailableError(PrometheusError):
     """Prometheus could not be contacted or returned an unsuccessful status."""
+
+
+class PrometheusConnectionRefusedError(PrometheusUnavailableError):
+    """Prometheus TCP endpoint actively refused the connection."""
 
 
 class PrometheusResponseError(PrometheusError):
@@ -107,6 +132,7 @@ class PrometheusClient:
             raise ValueError("timeout_seconds must be between 0.1 and 10")
         if mode not in {"LIVE", "SYNTHETIC"}:
             raise ValueError("Prometheus collection mode must be LIVE or SYNTHETIC")
+        base_url = base_url.strip() if isinstance(base_url, str) else ""
         try:
             parsed = urlsplit(base_url)
             port = parsed.port
@@ -156,10 +182,11 @@ class PrometheusClient:
         if params:
             url = f"{url}?{urlencode(params)}"
         request = Request(url, headers={"Accept": "application/json"}, method="GET")
+        effective_timeout = timeout_seconds or self.timeout_seconds
         try:
             with _open_request(
                 request,
-                timeout=timeout_seconds or self.timeout_seconds,
+                timeout=effective_timeout,
             ) as response:
                 status = response.status
                 body = response.read(MAX_RESPONSE_BYTES + 1)
@@ -168,13 +195,21 @@ class PrometheusClient:
                 f"Prometheus returned HTTP {exc.code}."
             ) from None
         except (URLError, TimeoutError, OSError) as exc:
-            if isinstance(exc, URLError) and isinstance(exc.reason, TimeoutError):
-                detail = "request timed out"
-            elif isinstance(exc, TimeoutError):
-                detail = "request timed out"
-            else:
-                detail = "connection failed"
-            raise PrometheusUnavailableError(f"Prometheus {detail}.") from None
+            reason = exc.reason if isinstance(exc, URLError) else exc
+            if isinstance(reason, ConnectionRefusedError) or (
+                isinstance(reason, str) and "connection refused" in reason.casefold()
+            ):
+                raise PrometheusConnectionRefusedError(
+                    "Prometheus connection refused (is Prometheus running and reachable at "
+                    f"{self.base_url}?)."
+                ) from None
+            if isinstance(reason, TimeoutError):
+                raise PrometheusUnavailableError(
+                    f"Prometheus request timed out ({effective_timeout:.1f}s limit)."
+                ) from None
+            raise PrometheusUnavailableError(
+                f"Prometheus connection failed ({redact_text(str(reason)[:120]) or 'network error'})."
+            ) from None
 
         if status < 200 or status >= 300:
             raise PrometheusUnavailableError(f"Prometheus returned HTTP {status}.")
@@ -186,6 +221,8 @@ class PrometheusClient:
             raise PrometheusResponseError("Prometheus returned malformed JSON.") from None
 
     def check_connection(self) -> MonitoringConnectionStatus:
+        healthy = False
+        message = "Prometheus health endpoint is reachable."
         try:
             with _open_request(
                 Request(f"{self.base_url}/-/healthy", method="GET"),
@@ -193,17 +230,220 @@ class PrometheusClient:
             ) as response:
                 healthy = 200 <= response.status < 300
                 response.read(1024)
-        except (HTTPError, URLError, TimeoutError, OSError):
-            healthy = False
+                if not healthy:
+                    message = f"Prometheus health endpoint returned HTTP {response.status}."
+        except HTTPError as exc:
+            message = f"Prometheus health endpoint returned HTTP {exc.code}."
+        except (URLError, TimeoutError, OSError) as exc:
+            reason = exc.reason if isinstance(exc, URLError) else exc
+            if isinstance(reason, ConnectionRefusedError) or (
+                isinstance(reason, str) and "connection refused" in reason.casefold()
+            ):
+                message = (
+                    f"Connection refused at {self.base_url}. "
+                    "Start Prometheus (e.g. `docker compose up --build -d`) and retry."
+                )
+            elif isinstance(reason, TimeoutError):
+                message = (
+                    f"Health check timed out after {self.timeout_seconds:.1f}s at {self.base_url}."
+                )
+            else:
+                message = f"Prometheus is unavailable at {self.base_url}: {redact_text(str(reason)[:120]) or 'network error'}."
         return MonitoringConnectionStatus(
             mode=self.mode,
             connected=healthy,
             source=self.source,
             checked_at=_utc_now(),
-            message="Prometheus health endpoint is reachable."
-            if healthy
-            else "Prometheus is unavailable or unhealthy.",
+            message=message,
         )
+
+    def check_targets(self) -> dict[str, object]:
+        """Inspect Prometheus scrape targets via GET /api/v1/targets (read-only)."""
+        try:
+            payload = self._get_json("/api/v1/targets", timeout_seconds=min(self.timeout_seconds, 2.0))
+        except PrometheusError as exc:
+            return {
+                "available": False,
+                "active_count": 0,
+                "up_count": 0,
+                "down_count": 0,
+                "targets": [],
+                "message": str(exc),
+            }
+        if not isinstance(payload, dict) or payload.get("status") != "success":
+            return {
+                "available": False,
+                "active_count": 0,
+                "up_count": 0,
+                "down_count": 0,
+                "targets": [],
+                "message": "Targets endpoint did not report success.",
+            }
+        data = payload.get("data")
+        active = data.get("activeTargets") if isinstance(data, dict) else None
+        if not isinstance(active, list):
+            return {
+                "available": False,
+                "active_count": 0,
+                "up_count": 0,
+                "down_count": 0,
+                "targets": [],
+                "message": "Targets response was missing activeTargets.",
+            }
+        parsed_targets: list[dict[str, str]] = []
+        up_count = 0
+        down_count = 0
+        for item in active[:50]:
+            if not isinstance(item, dict):
+                continue
+            labels = item.get("labels") if isinstance(item.get("labels"), dict) else {}
+            health = str(item.get("health", "unknown")).casefold()
+            if health == "up":
+                up_count += 1
+            elif health == "down":
+                down_count += 1
+            parsed_targets.append(
+                {
+                    "job": redact_text(str(labels.get("job", "unknown"))[:80]),
+                    "instance": redact_text(str(labels.get("instance", "unknown"))[:120]),
+                    "health": health.upper(),
+                    "last_scrape": redact_text(str(item.get("lastScrape", ""))[:40]),
+                    "last_error": redact_text(str(item.get("lastError", ""))[:180]),
+                }
+            )
+        if not parsed_targets:
+            msg = "Prometheus responded, but no active scrape targets are configured."
+        elif down_count == 0 and up_count > 0:
+            msg = f"All {up_count} active scrape target(s) are UP."
+        else:
+            msg = f"{up_count} UP, {down_count} DOWN across {len(parsed_targets)} active target(s)."
+        return {
+            "available": True,
+            "active_count": len(parsed_targets),
+            "up_count": up_count,
+            "down_count": down_count,
+            "targets": parsed_targets,
+            "message": msg,
+        }
+
+    def discover_metrics(self) -> dict[str, object]:
+        """Discover available metric names via GET /api/v1/label/__name__/values."""
+        try:
+            payload = self._get_json(
+                "/api/v1/label/__name__/values",
+                timeout_seconds=min(self.timeout_seconds, 2.0),
+            )
+        except PrometheusError as exc:
+            return {
+                "available": False,
+                "total_metrics": 0,
+                "present_metrics": [],
+                "missing_metrics": list(_EXPECTED_RAW_METRICS),
+                "message": str(exc),
+            }
+        if not isinstance(payload, dict) or payload.get("status") != "success":
+            return {
+                "available": False,
+                "total_metrics": 0,
+                "present_metrics": [],
+                "missing_metrics": list(_EXPECTED_RAW_METRICS),
+                "message": "Metric discovery endpoint did not report success.",
+            }
+        values = payload.get("data")
+        if not isinstance(values, list):
+            return {
+                "available": False,
+                "total_metrics": 0,
+                "present_metrics": [],
+                "missing_metrics": list(_EXPECTED_RAW_METRICS),
+                "message": "Metric discovery response did not contain a list.",
+            }
+        names = {str(item) for item in values if isinstance(item, str)}
+        present = [m for m in _EXPECTED_RAW_METRICS if m in names]
+        missing = [m for m in _EXPECTED_RAW_METRICS if m not in names]
+        return {
+            "available": True,
+            "total_metrics": len(names),
+            "present_metrics": present,
+            "missing_metrics": missing,
+            "message": (
+                f"Discovered {len(names)} metric(s) total; "
+                f"{len(present)}/{len(_EXPECTED_RAW_METRICS)} TRACE demo metrics present."
+            ),
+        }
+
+    def collect_range(
+        self,
+        *,
+        window_minutes: int = 15,
+        step_seconds: int = 15,
+    ) -> dict[str, list[dict[str, object]]]:
+        """Fetch bounded read-only range series for the fixed allowlisted metrics."""
+        safe_window = max(5, min(60, int(window_minutes)))
+        safe_step = max(5, min(120, int(step_seconds)))
+        end_ts = time.time()
+        start_ts = end_ts - safe_window * 60
+        deadline = time.monotonic() + MAX_COLLECTION_SECONDS
+        series_map: dict[str, list[dict[str, object]]] = {}
+        for metric_name, expr in _RANGE_QUERIES.items():
+            remaining = deadline - time.monotonic()
+            if remaining <= 0:
+                break
+            try:
+                payload = self._get_json(
+                    "/api/v1/query_range",
+                    params={
+                        "query": expr,
+                        "start": f"{start_ts:.0f}",
+                        "end": f"{end_ts:.0f}",
+                        "step": f"{safe_step}s",
+                    },
+                    timeout_seconds=min(self.timeout_seconds, remaining),
+                )
+            except PrometheusConnectionRefusedError:
+                break
+            except PrometheusError:
+                continue
+            if not isinstance(payload, dict) or payload.get("status") != "success":
+                continue
+            data = payload.get("data")
+            if not isinstance(data, dict) or data.get("resultType") != "matrix":
+                continue
+            results = data.get("result")
+            if not isinstance(results, list):
+                continue
+            points_by_ts: dict[float, float] = {}
+            for item in results[:MAX_RESULTS_PER_QUERY]:
+                if not isinstance(item, dict):
+                    continue
+                values = item.get("values")
+                if not isinstance(values, list):
+                    continue
+                for pair in values[:240]:
+                    if not isinstance(pair, list) or len(pair) != 2:
+                        continue
+                    try:
+                        ts = float(pair[0])
+                        val = float(pair[1])
+                    except (TypeError, ValueError, OverflowError):
+                        continue
+                    if not (math.isfinite(ts) and math.isfinite(val)):
+                        continue
+                    if metric_name in {"duration", "duration_baseline"}:
+                        points_by_ts[ts] = max(points_by_ts.get(ts, val), val) if ts in points_by_ts else val
+                    elif metric_name == "pipeline_success":
+                        points_by_ts[ts] = min(points_by_ts.get(ts, val), val) if ts in points_by_ts else val
+                    else:
+                        points_by_ts[ts] = points_by_ts.get(ts, 0.0) + val
+            if points_by_ts:
+                series_map[metric_name] = [
+                    {
+                        "timestamp": datetime.fromtimestamp(ts, tz=timezone.utc).isoformat(),
+                        "value": val,
+                    }
+                    for ts, val in sorted(points_by_ts.items())
+                ]
+        return series_map
 
     @staticmethod
     def _parse_vector(
@@ -299,12 +539,25 @@ class PrometheusClient:
                     source=self.source,
                     mode=self.mode,
                 )
+            except PrometheusConnectionRefusedError as exc:
+                warnings.append(f"{metric_name}: {exc}")
+                if not signals:
+                    warnings.append(
+                        "Stopped remaining queries early because Prometheus refused the connection."
+                    )
+                    break
+                continue
             except PrometheusError as exc:
                 warnings.append(f"{metric_name}: {exc}")
                 continue
             if not parsed:
+                extra = (
+                    " (increase(...[5m]) needs at least 2 scrapes inside 5m)"
+                    if "increase(" in query
+                    else ""
+                )
                 warnings.append(
-                    f"{metric_name}: no fresh samples returned (missing, stale, or future-dated)."
+                    f"{metric_name}: no fresh samples returned (missing, stale, or future-dated){extra}."
                 )
             remaining_samples = MAX_TOTAL_SAMPLES - len(signals)
             if len(parsed) > remaining_samples:
